@@ -250,6 +250,24 @@ async function main() {
   })()`);
   check("tasks can be reordered", ordering.changed && Number.isFinite(ordering.order), JSON.stringify(ordering));
 
+  const filter = await evaluate(`(() => {
+    currentFilter = "open"; renderFilters(); render();
+    const openOnly = [...document.querySelectorAll("#list .task")].every(li => !li.classList.contains("done"));
+    document.getElementById("taskSearch").value = "edited"; render();
+    const searchOnly = document.querySelectorAll("#list .task").length === 1;
+    document.getElementById("taskSearch").value = ""; currentFilter = "all"; renderFilters(); render();
+    return { openOnly, searchOnly };
+  })()`);
+  check("search and filters narrow the list", filter.openOnly && filter.searchOnly, JSON.stringify(filter));
+
+  const defaultTimer = await evaluate(`(() => {
+    setDefaultTimer("300");
+    addTask("Smoke default countdown");
+    const t = state.me.find(x => x.text === "Smoke default countdown");
+    return { mode: t.mode, dur: t.dur };
+  })()`);
+  check("new tasks can use a default countdown", defaultTimer.mode === "down" && defaultTimer.dur === 300000, JSON.stringify(defaultTimer));
+
   const hidden = await evaluate(`(() => {
     confirmHideTimers();
     const all = [...state.me, ...state.them];

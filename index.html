@@ -105,6 +105,12 @@
   }
   .addrow input::placeholder { color:#a99d87; }
   .addrow input:focus { outline:none; background:#fffdf7; box-shadow:inset 0 0 0 2px var(--accent); }
+  .filterrow { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .filterrow input { flex:1; min-width:0; border:1.5px solid rgba(43,36,28,.45); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; padding:8px 10px; }
+  .filterrow input:focus { outline:none; border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+  .filterbtns { display:flex; gap:4px; }
+  .filterbtn { border:1.5px solid rgba(43,36,28,.35); background:var(--card); color:var(--muted-fg); border-radius:7px; padding:7px 8px; font:800 .7rem inherit; cursor:pointer; }
+  .filterbtn.active, .filterbtn:hover { background:var(--ink); border-color:var(--ink); color:var(--card); }
   .btn {
     background:var(--ink); color:var(--card); border:2px solid var(--ink);
     border-radius:10px; box-shadow:var(--shadow);
@@ -274,6 +280,8 @@
   .names-grid label { display:block; font-size:.7rem; color:var(--muted-fg); font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
   .names-grid input { width:100%; margin-top:5px; border:2px solid var(--ink); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; padding:8px 9px; }
   .names-grid input:focus { outline:none; box-shadow:inset 0 0 0 2px var(--teal); }
+  .setting-row select { flex:none; max-width:135px; border:2px solid var(--ink); border-radius:8px; background:var(--card); color:var(--ink); font:700 .78rem inherit; padding:7px 6px; }
+  .setting-row select:focus { outline:none; box-shadow:0 0 0 2px var(--saffron); }
   .settings-code-row { display:flex; gap:8px; }
   .settings-code-row .codefield { min-width:0; padding:9px 10px; font-size:.9rem; }
   .settings-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
@@ -457,6 +465,15 @@
       <button class="btn add" type="submit">ADD</button>
     </form>
 
+    <div class="filterrow" aria-label="Filter tasks">
+      <input id="taskSearch" type="search" placeholder="Find in this list…" aria-label="Search tasks">
+      <div class="filterbtns" role="group" aria-label="Task filter">
+        <button class="filterbtn active" type="button" data-filter="all">ALL</button>
+        <button class="filterbtn" type="button" data-filter="open">OPEN</button>
+        <button class="filterbtn" type="button" data-filter="done">DONE</button>
+      </div>
+    </div>
+
     <div class="pbar"><div id="pfill"></div></div>
 
     <ul class="tasks" id="list"></ul>
@@ -553,6 +570,13 @@
       <section class="settings-section">
         <div class="kicker">Timers</div>
         <div class="setting-row">
+          <div class="setting-copy"><strong>New task timer</strong><span>Choose what a new task starts with.</span></div>
+          <select id="defaultTimerSelect" onchange="setDefaultTimer(this.value)">
+            <option value="none">No timer</option><option value="up">Stopwatch</option>
+            <option value="300">5 minutes</option><option value="900">15 minutes</option><option value="1500">25 minutes</option>
+          </select>
+        </div>
+        <div class="setting-row">
           <div class="setting-copy"><strong>Show timers on tasks</strong><span>Keep the timer controls and saved timer data.</span></div>
           <label class="switch"><input type="checkbox" id="showTimersToggle" onchange="askHideTimers(this)"><span></span></label>
         </div>
@@ -591,6 +615,16 @@
         <div class="kicker">This device</div>
         <div class="settings-actions"><button class="btn sm danger" onclick="lockNow()">LOCK THIS DEVICE</button></div>
       </section>
+      <section class="settings-section">
+        <div class="kicker">Backup</div>
+        <p class="small" style="margin-top:8px">Export an encrypted copy. It is only useful with this access code.</p>
+        <div class="settings-actions">
+          <button class="btn sm ghost" onclick="exportBackup()">EXPORT ENCRYPTED BACKUP</button>
+          <button class="btn sm ghost" onclick="$(\"importBackupField\").click()">IMPORT BACKUP</button>
+          <input id="importBackupField" type="file" accept="application/json,.json" hidden onchange="importBackup(this.files[0])">
+        </div>
+        <p class="small" id="backupMsg" style="margin-top:8px"></p>
+      </section>
       <button class="btn sm ghost settings-close" onclick="closeSettings()">DONE</button>
     </div>
   </div>
@@ -616,6 +650,7 @@ const LS_TIMERS = "bt_timers_v1";      // "0" = timers hidden and stripped from 
 const LS_NEWMODE = "bt_newmode_v1";      // "up" (stopwatch) | "off" (no timer)
 const LS_DONEBOTTOM = "bt_donebottom_v1"; // "1" = finished tasks sink
 const LS_LASTCUSTOM = "bt_lastcustom_v1"; // milliseconds
+const LS_DEFAULTTIMER = "bt_defaulttimer_v1";
 const SS_CODE  = "bt_code_v1";
 const LISTS = ["me", "them"];
 
@@ -1036,6 +1071,13 @@ function setTab(which) {
   try { localStorage.setItem(LS_TAB, tab); } catch (e) {}
   render();
 }
+function renderFilters() {
+  document.querySelectorAll(".filterbtn").forEach(b => b.classList.toggle("active", b.dataset.filter === currentFilter));
+}
+$("taskSearch").addEventListener("input", render);
+document.querySelectorAll(".filterbtn").forEach(b => b.addEventListener("click", () => {
+  currentFilter = b.dataset.filter; renderFilters(); render();
+}));
 
 function saveListNames() {
   state.names = {
@@ -1093,13 +1135,17 @@ function renderSub() {
 }
 
 function sortedItems(name) {
-  const items = live(name);
+  const query = ($("taskSearch") && tab === name ? $("taskSearch").value.trim().toLowerCase() : "");
+  const filter = tab === name ? currentFilter : "all";
+  const items = live(name).filter(t => (!query || t.text.toLowerCase().includes(query)) &&
+    (filter === "all" || (filter === "done" ? t.done : !t.done)));
   if (!doneBottomOn()) return items;
   return items.slice().sort((a, b) =>
     (a.done === b.done ? 0 : (a.done ? 1 : -1)) ||
     (a.created - b.created) ||
     (a.id < b.id ? -1 : 1));
 }
+let currentFilter = "all";
 
 function render() {
   const items = sortedItems(tab);
@@ -1263,12 +1309,26 @@ function setDoneBottom(on) {
 function addTask(text) {
   const now = Date.now();
   const t = { id: uid(), text: text, done: false };
-  if (timersShownOn() && autoTimerOn()) {
+  const defaultTimer = timersShownOn() ? getDefaultTimer() : "none";
+  if (defaultTimer === "up") {
     t.ms = 0; t.since = now; t.mode = "up"; t.dur = 0;
+  } else if (defaultTimer !== "none") {
+    t.ms = 0; t.since = now; t.mode = "down"; t.dur = Number(defaultTimer) * 1000;
   }
   t.del = false; t.created = now;
   state[tab].push(bump(t));
   afterChange();
+}
+function getDefaultTimer() {
+  try {
+    const value = localStorage.getItem(LS_DEFAULTTIMER);
+    return value === "up" || value === "none" || ["300", "900", "1500"].includes(value)
+      ? value : (autoTimerOn() ? "up" : "none");
+  } catch (e) { return "up"; }
+}
+function setDefaultTimer(value) {
+  try { localStorage.setItem(LS_DEFAULTTIMER, value); } catch (e) {}
+  try { localStorage.setItem(LS_NEWMODE, value === "none" ? "off" : "up"); } catch (e) {}
 }
 function toggleDone(t) {
   if (t.done) {
@@ -1629,6 +1689,7 @@ function openSettings() {
   $("soundToggle").checked = soundOn();
   $("nameMeField").value = state.names.me;
   $("nameThemField").value = state.names.them;
+  $("defaultTimerSelect").value = getDefaultTimer();
   $("showTimersToggle").checked = timersShownOn();
   $("autoTimerToggle").checked = autoTimerOn();
   $("autoTimerToggle").disabled = !timersShownOn();
@@ -1647,6 +1708,28 @@ function closeSettings() {
   $("rotateWarn").classList.add("hidden");
   $("hideTimersWarn").classList.add("hidden");
   pendingNew = null;
+}
+function exportBackup() {
+  if (!session) return;
+  const backup = { type: "billet-todo-encrypted", version: 1, room: session.room, blob: null, exportedAt: new Date().toISOString() };
+  encryptState(session.key, state).then(blob => {
+    backup.blob = blob;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+    a.download = "billet-todo-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+    $("backupMsg").textContent = "Encrypted backup downloaded.";
+  }).catch(() => { $("backupMsg").textContent = "Backup could not be created."; });
+}
+async function importBackup(file) {
+  if (!file || !session) return;
+  const msg = $("backupMsg");
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.type !== "billet-todo-encrypted" || typeof data.blob !== "string") throw new Error("invalid");
+    const incoming = normState(await decryptState(session.key, data.blob));
+    state = mergeState(state, incoming);
+    afterChange(); msg.className = "small okmsg"; msg.textContent = "Backup imported and merged.";
+  } catch (e) { msg.className = "small errmsg"; msg.textContent = "Backup does not match this access code."; }
 }
 function fillNewCode() {
   $("newCodeField").value = makeReadableCode();

@@ -31,6 +31,15 @@ QCM «Billet de Tanger». Hosted on Vercel, gated by a secret code, **end-to-end
 Small extras: deleting (single or `Clear done`) shows a 6-second **UNDO** toast;
 `Esc` closes sheets, `n` focuses the add field, `1` / `2` switch lists.
 
+6. The list also supports:
+   - search plus `ALL / OPEN / DONE` filters;
+   - click or double-click task text to edit it (`Enter` saves, `Escape` cancels);
+   - `↑ / ↓` task ordering, synced between devices;
+   - custom names for both lists in Settings;
+   - a default new-task timer: none, stopwatch, or 5 / 15 / 25 minutes;
+   - encrypted JSON export/import backups. Import merges with the current list and requires
+     the same access code.
+
 ## How the code gate works
 
 1. You type a code. The browser derives two things from it:
