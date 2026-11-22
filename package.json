@@ -1,0 +1,15 @@
+{
+  "name": "billet-todo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Two-list todo with timers, end-to-end encrypted, code-gated.",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node --test test/pure.test.mjs",
+    "smoke": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

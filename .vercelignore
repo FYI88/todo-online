@@ -1,0 +1,5 @@
+.vercel/
+node_modules/
+test/
+*.log
+billet-shot*.png

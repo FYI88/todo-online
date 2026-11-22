@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Billet Todo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317838b'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='%23f6f1e6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f6f1e6">
+<style>
+  /* ═══ «Billet de Tanger» — papier crème, encre, teal petit-taxi, safran.
+     Deux listes (ME / HIM-HER) + chronos. Données chiffrées côté navigateur :
+     le serveur ne voit qu'un blob AES-GCM, la clé ne quitte jamais la page. */
+  :root {
+    --paper:#f6f1e6; --card:#fcf9f2; --ink:#2b241c;
+    --muted:#ece5d5; --muted-fg:#6f6555;
+    --teal:#17838b; --teal-soft:#d6eeef;
+    --saffron:#e0a73e; --saffron-soft:#f9ecc4;
+    --ok:#c8e6c9; --ok-fg:#1e5c22; --wrong:#ffcdd2; --wrong-fg:#8c3038;
+    --shadow:4px 4px 0 var(--ink); --shadow-sm:2px 2px 0 var(--ink);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:'Bricolage Grotesque', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:var(--paper); color:var(--ink);
+    min-height:100vh; display:flex; justify-content:center;
+    padding:32px 20px;
+  }
+  .col { max-width:620px; width:100%; }
+  #app, .card {
+    background:var(--card); border:2px solid var(--ink); border-radius:16px;
+    box-shadow:var(--shadow); padding:28px 26px 24px; position:relative;
+  }
+  #app { --accent:var(--teal); }
+  #app[data-tab="them"] { --accent:var(--saffron); }
+  #app::before, #lock::before {
+    content:""; position:absolute; left:50%; right:auto;
+    top:-7px; width:18px; height:14px; margin-left:-9px;
+    background:var(--paper); border:2px solid var(--ink); border-radius:0 0 10px 10px;
+  }
+  .stamp {
+    position:absolute; top:18px; right:-6px; transform:rotate(6deg);
+    border:2px solid var(--saffron); color:#8a6a1c; background:var(--card);
+    font-size:.62rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase;
+    padding:5px 9px; border-radius:6px; box-shadow:var(--shadow-sm); pointer-events:none;
+  }
+  h1 { font-size:1.3rem; font-weight:800; letter-spacing:-.01em; line-height:1.25; }
+  .sub { font-size:.88rem; color:var(--muted-fg); margin:4px 0 0 0; line-height:1.55; }
+  .rule { border:none; border-top:2px solid var(--ink); margin:16px 0; }
+  .thin { border:none; border-top:2px dashed rgba(43,36,28,.35); margin:18px 0; }
+  .kicker { font-size:.72rem; text-transform:uppercase; letter-spacing:.14em; color:var(--muted-fg); font-weight:700; }
+  .small { font-size:.8rem; color:var(--muted-fg); line-height:1.55; }
+  .hidden { display:none !important; }
+
+  /* ── écran de verrouillage ── */
+  .codefield {
+    width:100%; border:2px solid var(--ink); border-radius:10px;
+    background:var(--card); color:var(--ink); font-family:inherit;
+    font-size:1.02rem; letter-spacing:.06em; padding:13px 14px;
+    box-shadow:inset 2px 2px 0 rgba(43,36,28,.07);
+  }
+  .codefield::placeholder { color:#a99d87; letter-spacing:0; }
+  .codefield:focus { outline:none; background:#fffdf7; box-shadow:inset 0 0 0 2px var(--teal); }
+  .codegen {
+    margin-top:10px; padding:12px 14px; border:1.5px dashed var(--ink); border-radius:8px;
+    background:var(--muted); font-family:ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size:.95rem; letter-spacing:.05em; user-select:all; word-break:break-all;
+  }
+  .btnrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+  /* ── onglets ME / HIM-HER ── */
+  .tabs { display:flex; gap:8px; margin-top:16px; }
+  .tabbtn {
+    flex:1; display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:10px 12px; border:2px solid var(--ink); border-radius:10px;
+    background:var(--card); color:var(--ink); font-family:inherit;
+    font-weight:800; font-size:.8rem; letter-spacing:.08em; text-transform:uppercase;
+    cursor:pointer; box-shadow:var(--shadow-sm);
+    transition:background .12s ease, color .12s ease, transform .06s ease, box-shadow .06s ease;
+  }
+  .tabbtn:hover { background:var(--muted); }
+  .tabbtn.active { background:var(--ink); color:var(--card); }
+  .tabbtn.active:hover { background:var(--ink); }
+  .tabbtn:active { transform:translate(2px,2px); box-shadow:none; }
+  .tabbtn .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .tabbtn .dot.me { background:var(--teal); }
+  .tabbtn .dot.them { background:var(--saffron); }
+  .tabbtn .ct {
+    font-size:.68rem; padding:1px 7px; border-radius:99px; font-weight:800;
+    background:var(--muted); color:var(--muted-fg); letter-spacing:0;
+  }
+  .tabbtn.active .ct { background:var(--card); color:var(--ink); }
+  .tabbtn.gear { flex:none; width:46px; padding:0; font-size:1rem; letter-spacing:0; }
+  .tabbtn.gear svg { width:18px; height:18px; }
+
+  /* ── ajout ── */
+  .addrow { display:flex; gap:10px; margin-top:16px; }
+  .addrow input {
+    flex:1; min-width:0; border:2px solid var(--ink); border-radius:10px;
+    background:var(--card); color:var(--ink); font-family:inherit; font-size:1rem;
+    padding:12px 14px; box-shadow:inset 2px 2px 0 rgba(43,36,28,.07);
+    transition:background .12s ease, box-shadow .12s ease;
+  }
+  .addrow input::placeholder { color:#a99d87; }
+  .addrow input:focus { outline:none; background:#fffdf7; box-shadow:inset 0 0 0 2px var(--accent); }
+  .btn {
+    background:var(--ink); color:var(--card); border:2px solid var(--ink);
+    border-radius:10px; box-shadow:var(--shadow);
+    font-size:1rem; font-weight:800; letter-spacing:.02em;
+    cursor:pointer; font-family:inherit;
+    transition:transform .06s ease, box-shadow .06s ease, background .12s ease;
+  }
+  .btn:active { transform:translate(2px,2px); box-shadow:none; }
+  .btn.add { flex:none; width:auto; padding:0 22px; letter-spacing:.08em; }
+  .btn.sm { padding:9px 14px; font-size:.82rem; border-radius:9px; box-shadow:var(--shadow-sm); }
+  .btn.ghost { background:var(--card); color:var(--ink); }
+  .btn.ghost:hover { background:var(--muted); }
+  .btn:disabled { opacity:.55; cursor:default; }
+
+  /* ── progression ── */
+  .pbar { height:10px; background:var(--muted); border:1.5px solid var(--ink); border-radius:99px; overflow:hidden; margin-top:14px; }
+  #pfill { height:100%; width:0%; background:var(--accent); border-radius:99px; transition:width .25s ease; }
+
+  /* ── liste ── */
+  .tasks { list-style:none; margin-top:16px; display:flex; flex-direction:column; gap:10px; }
+  .task {
+    display:flex; align-items:center; gap:10px;
+    background:var(--card); border:2px solid var(--ink); border-radius:10px;
+    padding:10px 12px; box-shadow:var(--shadow-sm);
+    animation:pop .18s ease;
+    transition:background .15s ease, border-color .15s ease;
+  }
+  @keyframes pop { from{opacity:0; transform:translateY(-5px);} to{opacity:1; transform:none;} }
+
+  .check {
+    flex:none; width:26px; height:26px; padding:0; border-radius:50%;
+    border:2px solid var(--ink); background:var(--card); color:transparent;
+    font-family:inherit; font-size:.78rem; font-weight:800; line-height:1;
+    display:grid; place-items:center; cursor:pointer;
+    transition:background .12s ease, color .12s ease, border-color .12s ease, transform .06s ease;
+  }
+  .check:hover { background:var(--teal-soft); color:var(--ink); }
+  .check:active { transform:scale(.92); }
+
+  .txt { flex:1; min-width:0; font-size:.98rem; line-height:1.4; overflow-wrap:anywhere; }
+
+  .del {
+    flex:none; border:none; background:none; padding:2px 4px;
+    font-family:inherit; font-size:.9rem; line-height:1; color:#b6a992;
+    cursor:pointer; opacity:0; transition:opacity .12s ease, color .12s ease;
+  }
+  .task:hover .del, .task:focus-within .del { opacity:1; }
+  .del:hover { color:var(--wrong-fg); }
+
+  /* chrono : petit, collé à droite */
+  .time {
+    flex:none; min-width:58px; padding:5px 9px;
+    border:1.5px solid var(--ink); border-radius:99px;
+    background:var(--muted); color:var(--muted-fg);
+    font-family:inherit; font-size:.7rem; font-weight:800;
+    letter-spacing:.04em; font-variant-numeric:tabular-nums;
+    cursor:pointer; text-align:center;
+    transition:background .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .task.running .time { background:var(--teal-soft); border-color:var(--teal); color:#0d5f66; }
+  .task.running .time::before {
+    content:"●"; font-size:.5rem; margin-right:5px; vertical-align:1px;
+    animation:blink 1.2s steps(1,end) infinite;
+  }
+  @keyframes blink { 0%,60%{opacity:1;} 61%,100%{opacity:.15;} }
+  .task.paused .time { border-style:dashed; opacity:.8; }
+  .task.paused .time::before { content:"⏸"; font-size:.6rem; margin-right:4px; }
+
+  /* fini : vert + barré */
+  .task.done { background:var(--ok); border-color:var(--ok-fg); }
+  .task.done .txt {
+    color:var(--ok-fg); text-decoration:line-through;
+    text-decoration-thickness:2px; text-decoration-color:rgba(30,92,34,.75);
+  }
+  .task.done .check { background:var(--ok-fg); border-color:var(--ok-fg); color:var(--ok); }
+  .task.done .time { background:var(--card); border-color:var(--ok-fg); color:var(--ok-fg); opacity:.85; }
+  .task.done .del { opacity:.55; }
+
+  /* pas de chrono : petite pastille pointillée pour en ajouter un */
+  .time.off {
+    background:transparent; border-style:dashed; color:var(--muted-fg);
+    min-width:34px; padding:5px 8px; opacity:.9;
+  }
+  .time.off:hover { opacity:1; background:var(--muted); color:var(--ink); }
+  .task.running .time.off::before, .task.paused .time.off::before { content:none; }
+
+  /* ── compte à rebours / sonnerie ── */
+  .task.countdown .time { background:var(--saffron-soft); border-color:#b98a1f; color:#6b5416; }
+  .task.countdown.running .time::before { content:"▼"; font-size:.5rem; }
+  .task.countdown.paused .time::before { content:"⏸"; font-size:.6rem; }
+  .task.over { border-color:var(--wrong-fg); background:#fff3f3; }
+  .task.over .txt { color:var(--wrong-fg); }
+  .task.over .time {
+    background:var(--wrong); border-color:var(--wrong-fg); color:var(--wrong-fg);
+    animation:pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{transform:none;} 50%{transform:scale(1.07);} }
+
+  /* ── feuilles (timer / settings) ── */
+  .overlay {
+    position:fixed; inset:0; z-index:50; padding:18px;
+    background:rgba(43,36,28,.45);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .overlay.hidden { display:none; }
+  .sheet {
+    background:var(--card); border:2px solid var(--ink); border-radius:16px;
+    box-shadow:var(--shadow); padding:22px 20px 18px;
+    width:100%; max-width:440px; max-height:88vh; overflow:auto;
+  }
+  .sheet h2 { font-size:1.05rem; font-weight:800; line-height:1.35; margin-top:2px; }
+  .sheet p { margin-top:6px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .pbtn {
+    border:2px solid var(--ink); background:var(--card); color:var(--ink);
+    border-radius:99px; padding:8px 13px; font-family:inherit; font-size:.82rem;
+    font-weight:800; cursor:pointer; box-shadow:var(--shadow-sm);
+    transition:background .12s ease, color .12s ease, transform .06s ease, box-shadow .06s ease;
+  }
+  .pbtn:hover { background:var(--muted); }
+  .pbtn:active { transform:translate(2px,2px); box-shadow:none; }
+  .pbtn.on { background:var(--ink); color:var(--card); }
+  .warnbox {
+    margin-top:12px; padding:12px 14px; border-left:3px solid var(--wrong-fg);
+    background:#fff3f3; border-radius:0 8px 8px 0;
+  }
+  .warnbox .btnrow { margin-top:10px; }
+  .checkline {
+    display:flex; align-items:center; gap:9px; margin-top:10px;
+    font-size:.88rem; cursor:pointer; line-height:1.45;
+  }
+  .checkline input { width:18px; height:18px; accent-color:var(--teal); flex:none; }
+
+  .field { margin-top:14px; }
+  .field label {
+    display:block; font-size:.74rem; font-weight:800; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--muted-fg); margin-bottom:7px;
+  }
+  .customrow { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .customrow input {
+    width:64px; border:2px solid var(--ink); border-radius:8px; background:var(--card);
+    color:var(--ink); font-family:inherit; font-size:.95rem; padding:8px 6px;
+    text-align:center; box-shadow:inset 2px 2px 0 rgba(43,36,28,.07);
+  }
+  .customrow input::placeholder { color:#a99d87; }
+  .customrow input:focus { outline:none; background:#fffdf7; box-shadow:inset 0 0 0 2px var(--teal); }
+  .customrow .unit { font-size:.76rem; color:var(--muted-fg); font-weight:700; }
+
+  /* ── toast (annuler une suppression) ── */
+  .toast {
+    position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+    z-index:60; display:flex; align-items:center; gap:14px;
+    background:var(--ink); color:var(--card); border:2px solid var(--ink);
+    border-radius:12px; padding:11px 14px; box-shadow:var(--shadow);
+    font-size:.85rem; font-weight:700; max-width:calc(100vw - 36px);
+    animation:toastin .18s ease;
+  }
+  @keyframes toastin {
+    from { opacity:0; transform:translate(-50%,8px); }
+    to   { opacity:1; transform:translate(-50%,0); }
+  }
+  .toast button {
+    background:var(--card); color:var(--ink); border:2px solid var(--card);
+    border-radius:8px; padding:5px 10px; font-family:inherit; font-size:.74rem;
+    font-weight:800; letter-spacing:.06em; cursor:pointer; flex:none;
+  }
+  .toast button:hover { background:var(--saffron-soft); border-color:var(--saffron-soft); }
+
+  .empty {
+    margin-top:16px; padding:18px 16px; text-align:center;
+    font-size:.9rem; line-height:1.6; color:var(--muted-fg);
+    border:2px dashed rgba(43,36,28,.25); border-radius:10px;
+  }
+
+  .footrow { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .linkbtn {
+    background:none; border:none; padding:0; font-family:inherit;
+    font-size:.8rem; color:var(--muted-fg); cursor:pointer;
+    text-decoration:underline; text-underline-offset:3px;
+  }
+  .linkbtn:hover { color:var(--ink); }
+  .linkbtn:disabled { opacity:.4; cursor:default; text-decoration:none; }
+  kbd {
+    border:1.5px solid var(--ink); border-radius:5px; padding:0 6px;
+    font-size:.8rem; font-family:inherit; background:var(--card); box-shadow:var(--shadow-sm);
+  }
+
+  /* ── barre d'état ── */
+  .syncbar {
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    margin-top:14px; padding-top:12px; border-top:2px dashed rgba(43,36,28,.25);
+    font-size:.78rem; color:var(--muted-fg);
+  }
+  .sdot { width:9px; height:9px; border-radius:50%; background:#c9bda6; flex:none; }
+  .sdot.ok { background:#2f8f4e; }
+  .sdot.err { background:#b23a48; }
+  .sdot.poll { background:var(--saffron); animation:blink 1s steps(1,end) infinite; }
+  .syncbar .spacer { flex:1; }
+  .okmsg { color:var(--ok-fg); font-weight:700; }
+  .errmsg { color:var(--wrong-fg); font-weight:700; }
+
+  @media (max-width:420px) {
+    #app, .card { padding:24px 18px 22px; }
+    .stamp { display:none; }
+    .del { opacity:.55; }
+    .time { min-width:52px; font-size:.66rem; }
+    .btn.add { padding:0 16px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="col">
+
+  <!-- ══════ VERROU ══════ -->
+  <div class="card" id="lock">
+    <span class="stamp">Private · code only</span>
+    <div class="kicker">Billet de Tanger</div>
+    <h1>Enter your code</h1>
+    <p class="sub">Same code on both devices = same list.
+      The server only stores encrypted bytes — without the code it's noise.</p>
+    <hr class="rule">
+    <form id="lockForm" autocomplete="off">
+      <input class="codefield" id="codeInput" type="password" placeholder="your secret code"
+             autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64">
+      <button class="btn" type="submit" id="unlockBtn" style="width:100%;margin-top:12px">UNLOCK</button>
+    </form>
+    <p class="small" id="lockMsg" style="margin-top:10px"></p>
+    <hr class="thin">
+    <button class="linkbtn" onclick="newCode()">Create a new code</button>
+    <div class="codegen hidden" id="codeGen"></div>
+    <div class="btnrow hidden" id="codeGenRow">
+      <button class="btn sm ghost" onclick="copyNewCode()">COPY CODE</button>
+      <button class="btn sm ghost" onclick="useNewCode()">USE THIS CODE</button>
+    </div>
+    <p class="small" id="newCodeMsg" style="margin-top:8px"></p>
+    <p class="small" style="margin-top:14px">
+      Write the code down. It is never sent anywhere and cannot be recovered.
+      Minimum 8 characters; a generated one is better.
+    </p>
+  </div>
+
+  <!-- ══════ APP ══════ -->
+  <div id="app" class="hidden" data-tab="me">
+    <span class="stamp">Task desk · 25/26</span>
+    <div class="kicker">Liste · Billet de Tanger</div>
+    <h1 id="title">My tasks</h1>
+    <p class="sub" id="sub">No task yet</p>
+
+    <div class="tabs" role="tablist" aria-label="Choose list">
+      <button class="tabbtn active" id="tabMe" role="tab" aria-selected="true" onclick="setTab('me')">
+        <span class="dot me"></span> ME <span class="ct" id="ctMe">0</span>
+      </button>
+      <button class="tabbtn" id="tabThem" role="tab" aria-selected="false" onclick="setTab('them')">
+        <span class="dot them"></span> HIM/HER <span class="ct" id="ctThem">0</span>
+      </button>
+      <button class="tabbtn gear" id="gearBtn" onclick="openSettings()"
+              aria-label="Settings" title="Settings"
+              aria-haspopup="dialog" aria-controls="settingsModal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <hr class="rule">
+
+    <form class="addrow" id="addForm" autocomplete="off">
+      <input id="newTask" type="text" maxlength="140" placeholder="Add a task…" aria-label="New task">
+      <button class="btn add" type="submit">ADD</button>
+    </form>
+
+    <div class="pbar"><div id="pfill"></div></div>
+
+    <ul class="tasks" id="list"></ul>
+    <div class="empty hidden" id="empty">Nothing here. Add a task — its timer starts on its own.</div>
+
+    <hr class="thin">
+    <div class="footrow">
+      <span class="small">Click a timer to set a countdown or remove it · <kbd>Enter</kbd> adds</span>
+      <button class="linkbtn" id="clearDone" disabled>Clear done</button>
+    </div>
+
+    <div class="syncbar">
+      <span class="sdot" id="sdot"></span>
+      <span id="syncTxt">Starting…</span>
+      <span class="spacer"></span>
+      <button class="linkbtn" onclick="openSettings()">SETTINGS</button>
+      <button class="linkbtn" onclick="lockNow()">LOCK</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════ TIMER SHEET ══════ -->
+<div class="overlay hidden" id="timerModal" onclick="overlayClose(event,'timerModal')">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tmTitle">
+    <div class="kicker">Timer</div>
+    <h2 id="tmTitle">Task</h2>
+    <p class="small" id="tmNow">Stopwatch · 00:00</p>
+
+    <div class="presets" id="tmPresets"></div>
+
+    <div class="field">
+      <label for="tmCustomMin">Custom countdown</label>
+      <div class="customrow">
+        <input id="tmCustomMin" type="number" min="0" max="1440" step="1"
+               placeholder="mm" inputmode="numeric" aria-label="Custom minutes">
+        <span class="unit">min</span>
+        <input id="tmCustomSec" type="number" min="0" max="59" step="1"
+               placeholder="ss" inputmode="numeric" aria-label="Custom seconds">
+        <span class="unit">sec</span>
+        <button class="btn sm" style="flex:none" onclick="applyCustomCountdown()">SET</button>
+      </div>
+      <p class="small" id="tmCustomHint" style="margin-top:7px">1 second to 24 hours.</p>
+    </div>
+
+    <div class="btnrow">
+      <button class="btn sm" id="tmToggle" onclick="tmPauseToggle()">PAUSE</button>
+      <button class="btn sm ghost" onclick="tmReset()">RESET</button>
+      <button class="btn sm ghost" onclick="closeTimer()">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ SETTINGS SHEET ══════ -->
+<div class="overlay hidden" id="settingsModal" onclick="overlayClose(event,'settingsModal')">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="kicker">Settings</div>
+    <h2 id="setTitle">Code & options</h2>
+    <p class="small">Re-encrypts both lists under a new code, then deletes the old encrypted copy.
+      Every other device must enter the new code.</p>
+
+    <div class="field">
+      <label for="newCodeField">New code</label>
+      <div style="display:flex;gap:8px">
+        <input id="newCodeField" type="text" spellcheck="false" autocomplete="off" maxlength="64" placeholder="at least 8 characters">
+        <button class="btn sm ghost" style="flex:none" onclick="fillNewCode()">NEW</button>
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button class="btn sm" onclick="askRotate()">CHANGE CODE</button>
+      <button class="btn sm ghost" onclick="closeSettings()">CLOSE</button>
+    </div>
+
+    <div class="warnbox hidden" id="rotateWarn">
+      <p class="small" id="rotateWarnTxt"></p>
+      <div class="btnrow">
+        <button class="btn sm" onclick="doRotate()">YES, CHANGE</button>
+        <button class="btn sm ghost" onclick="cancelRotate()">CANCEL</button>
+      </div>
+    </div>
+
+    <p class="small" id="settingsMsg" style="margin-top:10px"></p>
+
+    <hr class="thin">
+    <div class="kicker">Alerts</div>
+    <label class="checkline">
+      <input type="checkbox" id="soundToggle" onchange="setSound(this.checked)">
+      Beep when a countdown reaches 00:00
+    </label>
+    <div class="btnrow">
+      <button class="btn sm ghost" onclick="testBeep()">TEST SOUND</button>
+    </div>
+
+    <hr class="thin">
+    <div class="kicker">New tasks</div>
+    <label class="checkline">
+      <input type="checkbox" id="autoTimerToggle" onchange="setAutoTimer(this.checked)">
+      Start a stopwatch automatically
+    </label>
+    <label class="checkline">
+      <input type="checkbox" id="doneBottomToggle" onchange="setDoneBottom(this.checked)">
+      Keep finished tasks at the bottom
+    </label>
+
+    <hr class="thin">
+    <div class="kicker">This device</div>
+    <div class="btnrow">
+      <button class="btn sm ghost" onclick="lockNow()">LOCK NOW</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ TOAST (undo) ══════ -->
+<div class="toast hidden" id="toast" role="status" aria-live="polite">
+  <span id="toastTxt"></span>
+  <button type="button" onclick="undoDelete()">UNDO</button>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   Modèle : { me:[task], them:[task] }
+   task  : { id, text, done, ms, since, del, rev, created }
+   Chiffrement : AES-GCM 256, clé = PBKDF2(code, salt = room).
+   room = SHA-256("bt-room:"+code) tronqué → le serveur ne voit jamais le code.
+   ══════════════════════════════════════════════════════════════ */
+const LS_CACHE = "bt_cache_v1";
+const LS_TAB   = "bt_tab_v1";
+const LS_SOUND = "bt_sound_v1";
+const LS_NEWMODE = "bt_newmode_v1";      // "up" (stopwatch) | "off" (no timer)
+const LS_DONEBOTTOM = "bt_donebottom_v1"; // "1" = finished tasks sink
+const LS_LASTCUSTOM = "bt_lastcustom_v1"; // milliseconds
+const SS_CODE  = "bt_code_v1";
+const LISTS = ["me", "them"];
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+let state = { me: [], them: [] };
+let tab = "me";
+let session = null;            // { code, room, key }
+let unlocked = false;
+let busy = false, syncErr = "", lastSync = 0, pushT = null;
+let pendingNewCode = null;
+
+/* ══════════ PUR (aucun DOM) ══════════ */
+/*__PURE_START__*/
+let __seq = 0;
+function uid() { __seq++; return Date.now().toString(36) + "_" + __seq.toString(36); }
+
+function normTask(t) {
+  if (!t || typeof t !== "object") return null;
+  const rev = Number.isFinite(+t.rev) ? +t.rev : 0;
+  const mode = t.mode === "down" ? "down" : (t.mode === "off" ? "off" : "up");
+  return {
+    id: (typeof t.id === "string" && t.id) ? t.id : uid(),
+    text: String(t.text == null ? "" : t.text).slice(0, 300),
+    done: !!t.done,
+    ms: mode === "off" ? 0 : (Number.isFinite(+t.ms) ? Math.max(0, +t.ms) : 0),
+    since: mode === "off" ? null : (t.since && Number.isFinite(+t.since) ? +t.since : null),
+    mode: mode,
+    dur: mode === "down"
+      ? Math.min(24 * 3600 * 1000, Math.max(1000, Number.isFinite(+t.dur) ? +t.dur : 300000))
+      : 0,
+    del: !!t.del,
+    rev: rev,
+    created: Number.isFinite(+t.created) ? +t.created : rev
+  };
+}
+function normList(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  arr.forEach(x => { const n = normTask(x); if (n && n.text) out.push(n); });
+  return out.sort((a, b) => (a.created - b.created) || (a.id < b.id ? -1 : 1));
+}
+function normState(s) {
+  return { me: normList(s && s.me), them: normList(s && s.them) };
+}
+function mergeLists(a, b) {
+  const map = new Map();
+  (a || []).forEach(t => map.set(t.id, t));
+  (b || []).forEach(t => {
+    const cur = map.get(t.id);
+    if (!cur || t.rev > cur.rev) map.set(t.id, t);
+  });
+  return [...map.values()].sort((x, y) => (x.created - y.created) || (x.id < y.id ? -1 : 1));
+}
+function mergeState(a, b) {
+  const A = normState(a), B = normState(b);
+  return { me: mergeLists(A.me, B.me), them: mergeLists(A.them, B.them) };
+}
+function canon(s) {
+  const n = normState(s);
+  return JSON.stringify({ me: n.me, them: n.them });
+}
+function elapsed(t) {
+  if (t.mode === "off") return 0;
+  return t.ms + (t.since ? Math.max(0, Date.now() - t.since) : 0);
+}
+function remain(t) {
+  if (t.mode === "off") return 0;
+  return t.mode === "down" ? Math.max(0, t.dur - elapsed(t)) : elapsed(t);
+}
+function isOver(t) {
+  return t.mode === "down" && !t.done && !t.del && elapsed(t) >= t.dur;
+}
+function fmt(ms) {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const p = n => String(n).padStart(2, "0");
+  return h > 0 ? h + ":" + p(m) + ":" + p(s) : p(m) + ":" + p(s);
+}
+function bump(t) { t.rev = Math.max(Date.now(), (t.rev || 0) + 1); return t; }
+/*__PURE_END__*/
+
+/* ══════════ CRYPTO ══════════ */
+/*__CRYPTO_START__*/
+function b64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function unb64(str) {
+  const s = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const pad = s.length % 4 ? "=".repeat(4 - (s.length % 4)) : "";
+  const bin = atob(s + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function normCode(code) {
+  return String(code || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+async function sha256Hex(str) {
+  const h = await crypto.subtle.digest("SHA-256", enc.encode(str));
+  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function deriveKeys(code) {
+  const room = (await sha256Hex("bt-room:" + code)).slice(0, 32);
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: enc.encode("bt-salt:" + room), iterations: 210000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+  );
+  return { code: code, room: room, key: key };
+}
+async function encryptState(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, enc.encode(JSON.stringify(obj)));
+  return "v1." + b64(iv) + "." + b64(ct);
+}
+async function decryptState(key, blob) {
+  const p = String(blob).split(".");
+  if (p.length !== 3 || p[0] !== "v1") throw new Error("bad-blob");
+  const iv = unb64(p[1]), ct = unb64(p[2]);
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, ct);
+  return JSON.parse(dec.decode(pt));
+}
+/*__CRYPTO_END__*/
+
+function saveCache() {
+  if (!session) return;
+  const snapshot = JSON.parse(JSON.stringify(state));
+  const key = session.key, room = session.room;
+  encryptState(key, snapshot).then(blob => {
+    try {
+      localStorage.setItem(LS_CACHE, JSON.stringify({ room: room, blob: blob, at: Date.now() }));
+    } catch (e) {}
+  }).catch(() => {});
+}
+function readCache(room) {
+  try {
+    const c = JSON.parse(localStorage.getItem(LS_CACHE));
+    return c && c.room === room ? c.blob : null;
+  } catch (e) { return null; }
+}
+
+/* ══════════ RÉSEAU ══════════ */
+async function fetchBlob(room) {
+  const r = await fetch("/api/state?room=" + encodeURIComponent(room), { cache: "no-store" });
+  if (r.status === 503) { const e = new Error("no-store"); e.code = "NOSTORE"; throw e; }
+  if (!r.ok) throw new Error("server " + r.status);
+  const d = await r.json();
+  return d && typeof d.blob === "string" ? d.blob : null;
+}
+/* Blob storage lists are eventually consistent: a blob can take a moment to
+   show up. Used only where a just-written room must be read back. */
+async function fetchBlobRetry(room, tries) {
+  const n = tries || 4;
+  for (let i = 0; i < n; i++) {
+    const blob = await fetchBlob(room);
+    if (blob) return blob;
+    if (i < n - 1) await new Promise(r => setTimeout(r, 400));
+  }
+  return null;
+}
+async function pushBlob(room, blob) {
+  const r = await fetch("/api/state", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ room: room, blob: blob })
+  });
+  if (r.status === 503) { const e = new Error("no-store"); e.code = "NOSTORE"; throw e; }
+  if (!r.ok) throw new Error("server " + r.status);
+}
+
+/* ══════════ VERROU / SESSION ══════════ */
+function lockMsg(text, cls) {
+  const el = $("lockMsg");
+  el.textContent = text || "";
+  el.className = "small " + (cls || "");
+}
+function setLockBusy(on) {
+  $("unlockBtn").disabled = on;
+  $("unlockBtn").textContent = on ? "CHECKING…" : "UNLOCK";
+}
+
+async function unlock(code) {
+  code = normCode(code);
+  if (code.length < 8) { lockMsg("Code must be at least 8 characters.", "errmsg"); return; }
+  setLockBusy(true);
+  lockMsg("");
+  try {
+    const s = await deriveKeys(code);
+    const cachedBlob = readCache(s.room);
+    let remoteBlob = null, netErr = null;
+
+    try { remoteBlob = await fetchBlob(s.room); }
+    catch (e) { netErr = e; }
+
+    if (remoteBlob) {
+      let remote;
+      try { remote = await decryptState(s.key, remoteBlob); }
+      catch (e) {
+        lockMsg("Wrong code — a list exists for this room but this code doesn't open it.", "errmsg");
+        return;
+      }
+      let local = { me: [], them: [] };
+      if (cachedBlob) { try { local = await decryptState(s.key, cachedBlob); } catch (e) {} }
+      state = mergeState(local, remote);
+    } else if (netErr && netErr.code !== "NOSTORE" && cachedBlob) {
+      try { state = normState(await decryptState(s.key, cachedBlob)); } catch (e) { state = { me: [], them: [] }; }
+      lockMsg("Offline — opened from this device's encrypted cache.", "");
+    } else if (netErr && netErr.code !== "NOSTORE") {
+      lockMsg("Can't reach the server. Check your connection and try again.", "errmsg");
+      return;
+    } else if (netErr && netErr.code === "NOSTORE") {
+      // stockage pas encore branché : on continue en local
+      if (cachedBlob) { try { state = normState(await decryptState(s.key, cachedBlob)); } catch (e) {} }
+      lockMsg("Storage not connected on the server — working locally for now.", "");
+    } else if (!cachedBlob && pendingNewCode !== code) {
+      pendingNewCode = code;
+      lockMsg("No list exists for this code yet. Press UNLOCK again to create it.", "");
+      return;
+    }
+
+    session = s;
+    try { sessionStorage.setItem(SS_CODE, code); } catch (e) {}
+    pendingNewCode = null;
+    unlocked = true;
+    ["me", "them"].forEach(l => live(l).filter(isOver).forEach(t => alerted.add(t.id)));
+    $("lock").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    render();
+    startPolling();
+    pull();
+    setTimeout(() => { if (window.innerWidth > 420) $("newTask").focus(); }, 60);
+  } catch (e) {
+    lockMsg("Unlock failed: " + (e && e.message ? e.message : "unknown error"), "errmsg");
+  } finally {
+    setLockBusy(false);
+  }
+}
+
+function lockNow() {
+  closeTimer();
+  closeSettings();
+  hideToast();
+  session = null;
+  unlocked = false;
+  try { sessionStorage.removeItem(SS_CODE); } catch (e) {}
+  $("app").classList.add("hidden");
+  $("lock").classList.remove("hidden");
+  $("codeInput").value = "";
+  lockMsg("Locked.");
+  $("codeInput").focus();
+}
+
+$("lockForm").addEventListener("submit", e => {
+  e.preventDefault();
+  unlock($("codeInput").value);
+});
+
+/* ══════════ GÉNÉRATION DE CODE ══════════ */
+const WORDS = [
+  "tanger","mint","otter","cedar","saffron","harbor","lantern","pepper",
+  "cobalt","olive","falcon","cactus","velvet","marble","coral","ginger",
+  "sunset","willow","basalt","apricot","fjord","copper","jasmine","lemon",
+  "nimbus","orchid","pebble","quartz","raven","sorrel","thistle","umber",
+  "violet","walnut","yarrow","zephyr","almond","birch","citrus","dune",
+  "ember","fennel","garnet","hazel","indigo","juniper","kelp","lilac"
+];
+function makeReadableCode() {
+  const buf = new Uint32Array(5);
+  crypto.getRandomValues(buf);
+  const w = i => WORDS[buf[i] % WORDS.length];
+  const n = String(10 + (buf[4] % 90));
+  return w(0) + "-" + w(1) + "-" + w(2) + "-" + n;
+}
+function newCode() {
+  const code = makeReadableCode();
+  $("codeGen").textContent = code;
+  $("codeGen").classList.remove("hidden");
+  $("codeGenRow").classList.remove("hidden");
+  $("newCodeMsg").textContent = "Save it now — it can't be recovered or reset.";
+  $("newCodeMsg").className = "small";
+  $("codeGen").dataset.code = code;
+  $("codeInput").value = code;
+  $("codeInput").focus();
+}
+function copyNewCode() {
+  const code = $("codeGen").dataset.code || $("codeGen").textContent;
+  if (!code) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(
+      () => { $("newCodeMsg").textContent = "Copied."; $("newCodeMsg").className = "small okmsg"; },
+      () => {}
+    );
+  }
+}
+function useNewCode() {
+  const code = $("codeGen").dataset.code;
+  if (!code) return;
+  $("codeInput").value = code;
+  unlock(code);
+}
+
+/* ══════════ SYNC ══════════ */
+function renderSync() {
+  const dot = $("sdot"), txt = $("syncTxt");
+  if (!unlocked) return;
+  if (syncErr) {
+    dot.className = "sdot err";
+    txt.textContent = syncErr;
+    return;
+  }
+  if (busy) {
+    dot.className = "sdot poll";
+    txt.textContent = "Syncing…";
+    return;
+  }
+  if (!lastSync) {
+    dot.className = "sdot";
+    txt.textContent = "Not synced yet";
+    return;
+  }
+  dot.className = "sdot ok";
+  const s = Math.max(0, Math.round((Date.now() - lastSync) / 1000));
+  const when = s < 3 ? "just now" : (s < 60 ? s + "s ago" : Math.round(s / 60) + "m ago");
+  txt.textContent = "Synced · " + when;
+}
+
+async function pull() {
+  if (!unlocked || !session || busy) return;
+  busy = true; renderSync();
+  try {
+    const blob = await fetchBlob(session.room);
+    if (blob) {
+      let remote;
+      try { remote = normState(await decryptState(session.key, blob)); }
+      catch (e) { throw new Error("stored data can't be decrypted"); }
+      const before = canon(state);
+      state = mergeState(state, remote);
+      if (canon(state) !== before) { saveCache(); render(); }
+      if (canon(state) !== canon(remote)) await push();
+    } else if (countTasks()) {
+      await push();
+    }
+    syncErr = ""; lastSync = Date.now();
+  } catch (e) {
+    syncErr = (e && e.code === "NOSTORE")
+      ? "Storage not connected — add Upstash Redis in Vercel → Storage, then redeploy"
+      : ("Sync error — " + (e && e.message ? e.message : "offline"));
+  } finally {
+    busy = false;
+    renderSync();
+    renderSub();
+  }
+}
+
+async function push() {
+  const blob = await encryptState(session.key, state);
+  await pushBlob(session.room, blob);
+}
+
+function queueSync() {
+  if (!unlocked) return;
+  clearTimeout(pushT);
+  pushT = setTimeout(pull, 700);
+}
+function startPolling() {
+  if (startPolling.done) return;
+  startPolling.done = true;
+  setInterval(() => { if (document.visibilityState === "visible") pull(); }, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") pull();
+  });
+  window.addEventListener("focus", () => pull());
+  window.addEventListener("online", () => pull());
+}
+setInterval(() => { if (unlocked && lastSync) renderSync(); }, 5000);
+
+/* ══════════ RENDU ══════════ */
+const live = name => (state[name] || []).filter(t => !t.del);
+const countTasks = () => live("me").length + live("them").length;
+
+function setTab(which) {
+  tab = which;
+  try { localStorage.setItem(LS_TAB, tab); } catch (e) {}
+  render();
+}
+
+function renderSub() {
+  const items = live(tab);
+  const doneN = items.filter(t => t.done).length;
+  const totalMs = items.reduce((a, t) => a + elapsed(t), 0);
+  $("sub").textContent = items.length === 0
+    ? "No task yet"
+    : items.length + (items.length === 1 ? " task" : " tasks") + " · " + doneN + " done · total " + fmt(totalMs);
+}
+
+function sortedItems(name) {
+  const items = live(name);
+  if (!doneBottomOn()) return items;
+  return items.slice().sort((a, b) =>
+    (a.done === b.done ? 0 : (a.done ? 1 : -1)) ||
+    (a.created - b.created) ||
+    (a.id < b.id ? -1 : 1));
+}
+
+function render() {
+  const items = sortedItems(tab);
+
+  const app = $("app");
+  app.dataset.tab = tab;
+  $("tabMe").classList.toggle("active", tab === "me");
+  $("tabThem").classList.toggle("active", tab === "them");
+  $("tabMe").setAttribute("aria-selected", tab === "me" ? "true" : "false");
+  $("tabThem").setAttribute("aria-selected", tab === "them" ? "true" : "false");
+  $("ctMe").textContent = live("me").filter(t => !t.done).length;
+  $("ctThem").textContent = live("them").filter(t => !t.done).length;
+
+  $("title").textContent = tab === "me" ? "My tasks" : "Their tasks";
+  renderSub();
+
+  const list = $("list");
+  list.innerHTML = "";
+  items.forEach(t => {
+    const li = document.createElement("li");
+    li.className = "task"
+      + (t.done ? " done" : (t.since ? " running" : (t.ms > 0 ? " paused" : "")))
+      + (t.mode === "down" ? " countdown" : "")
+      + (isOver(t) ? " over" : "");
+    li.dataset.id = t.id;
+
+    const check = document.createElement("button");
+    check.className = "check";
+    check.type = "button";
+    check.dataset.act = "done";
+    check.textContent = "✓";
+    check.setAttribute("aria-label", t.done ? "Mark as not done" : "Mark as done");
+    check.setAttribute("aria-pressed", t.done ? "true" : "false");
+
+    const txt = document.createElement("span");
+    txt.className = "txt";
+    txt.textContent = t.text;
+
+    const del = document.createElement("button");
+    del.className = "del";
+    del.type = "button";
+    del.dataset.act = "del";
+    del.textContent = "✕";
+    del.setAttribute("aria-label", "Delete task");
+
+    const time = document.createElement("button");
+    time.className = "time";
+    time.type = "button";
+    time.dataset.act = "time";
+    time.disabled = t.done;
+    if (t.mode === "off") {
+      time.classList.add("off");
+      time.textContent = t.done ? "—" : "+";
+      time.title = t.done ? "Finished" : "No timer — click to add one";
+      time.setAttribute("aria-label", t.done ? "Finished, no timer" : "No timer. Add a timer");
+    } else {
+      time.textContent = fmt(remain(t));
+      time.title = t.done
+        ? "Finished"
+        : (t.mode === "down" ? "Countdown " + fmt(t.dur) + " · click to change" : "Stopwatch · click to set a countdown");
+      time.setAttribute("aria-label", "Timer " + fmt(remain(t)));
+    }
+
+    li.append(check, txt, del, time);
+    list.appendChild(li);
+  });
+
+  const doneN = items.filter(t => t.done).length;
+  $("empty").classList.toggle("hidden", items.length > 0);
+  $("pfill").style.width = (items.length ? (doneN / items.length * 100) : 0) + "%";
+  $("clearDone").disabled = doneN === 0;
+  renderSync();
+}
+
+function afterChange() { saveCache(); render(); queueSync(); }
+
+/* ══════════ ACTIONS ══════════ */
+function autoTimerOn() {
+  try { return localStorage.getItem(LS_NEWMODE) !== "off"; } catch (e) { return true; }
+}
+function setAutoTimer(on) {
+  try { localStorage.setItem(LS_NEWMODE, on ? "up" : "off"); } catch (e) {}
+}
+function doneBottomOn() {
+  try { return localStorage.getItem(LS_DONEBOTTOM) === "1"; } catch (e) { return false; }
+}
+function setDoneBottom(on) {
+  try { localStorage.setItem(LS_DONEBOTTOM, on ? "1" : "0"); } catch (e) {}
+  render();
+}
+
+function addTask(text) {
+  const now = Date.now();
+  const mode = autoTimerOn() ? "up" : "off";
+  state[tab].push(bump({
+    id: uid(), text: text, done: false, ms: 0,
+    since: mode === "off" ? null : now,
+    mode: mode, dur: 0,
+    del: false, created: now
+  }));
+  afterChange();
+}
+function toggleDone(t) {
+  if (t.done) { t.done = false; t.since = t.mode === "off" ? null : Date.now(); }
+  else { t.ms = elapsed(t); t.since = null; t.done = true; }
+  bump(t);
+  afterChange();
+}
+function toggleTimer(t) {
+  if (t.done || t.mode === "off") return;
+  if (t.since) { t.ms = elapsed(t); t.since = null; }
+  else { t.since = Date.now(); }
+  bump(t);
+  afterChange();
+}
+
+/* ── suppression + annulation ── */
+let undoBatch = null, toastT = null;
+
+function showUndo(batch) {
+  undoBatch = batch;
+  $("toastTxt").textContent = batch.length === 1
+    ? "Task removed"
+    : batch.length + " tasks removed";
+  $("toast").classList.remove("hidden");
+  clearTimeout(toastT);
+  toastT = setTimeout(hideToast, 6000);
+}
+function hideToast() {
+  clearTimeout(toastT);
+  toastT = null;
+  undoBatch = null;
+  $("toast").classList.add("hidden");
+}
+function undoDelete() {
+  if (!undoBatch) return;
+  const batch = undoBatch;
+  hideToast();
+  batch.forEach(entry => {
+    const arr = state[entry.list] || (state[entry.list] = []);
+    const cur = arr.find(x => x.id === entry.task.id);
+    if (cur) Object.assign(cur, entry.task, { del: false });
+    else arr.push(entry.task);
+    bump(cur || entry.task);
+  });
+  afterChange();
+}
+function removeTasks(items, listName) {
+  if (!items || !items.length) return;
+  const name = listName || tab;
+  const batch = items.map(t => ({ list: name, task: JSON.parse(JSON.stringify(t)) }));
+  items.forEach(t => { t.del = true; t.since = null; bump(t); });
+  afterChange();
+  showUndo(batch);
+}
+function removeTask(t) { removeTasks([t], tab); }
+function clearDone() {
+  const items = live(tab).filter(t => t.done);
+  if (items.length) removeTasks(items, tab);
+}
+
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const input = $("newTask");
+  const text = input.value.trim();
+  if (!text) { input.focus(); return; }
+  addTask(text);
+  input.value = "";
+  input.focus();
+});
+
+$("list").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const li = btn.closest(".task");
+  const t = (state[tab] || []).find(x => x.id === li.dataset.id);
+  if (!t) return;
+  if (btn.dataset.act === "done") toggleDone(t);
+  else if (btn.dataset.act === "del") removeTask(t);
+  else if (btn.dataset.act === "time") openTimer(t);
+});
+
+$("clearDone").addEventListener("click", clearDone);
+
+document.addEventListener("keydown", e => {
+  if (e.repeat || !unlocked) return;
+  if (e.key === "Escape") { closeTimer(); closeSettings(); hideToast(); return; }
+  const modalOpen = !$("timerModal").classList.contains("hidden") ||
+    !$("settingsModal").classList.contains("hidden");
+  if (modalOpen) return;
+  const el = document.activeElement;
+  const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+  if (typing) return;
+  if (e.key === "n" || e.key === "N") { e.preventDefault(); $("newTask").focus(); }
+  if (e.key === "1") { e.preventDefault(); setTab("me"); }
+  if (e.key === "2") { e.preventDefault(); setTab("them"); }
+});
+
+/* ══════════ SONNERIE ══════════ */
+const alerted = new Set();
+let audioCtx = null, lastBeep = 0;
+
+function soundOn() {
+  try { return localStorage.getItem(LS_SOUND) !== "0"; } catch (e) { return true; }
+}
+function setSound(on) {
+  try { localStorage.setItem(LS_SOUND, on ? "1" : "0"); } catch (e) {}
+}
+function testBeep() {
+  lastBeep = 0;
+  beep(true);
+}
+function beep(force) {
+  if (!force && !soundOn()) return;
+  const now = Date.now();
+  if (now - lastBeep < 900) return;
+  lastBeep = now;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = audioCtx || new AC();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    [0, 0.22, 0.44].forEach(off => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t0 + off);
+      g.gain.exponentialRampToValueAtTime(0.22, t0 + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.16);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0 + off); o.stop(t0 + off + 0.18);
+    });
+  } catch (e) {}
+}
+function updateTitle() {
+  if (!unlocked) return;
+  const over = live("me").concat(live("them")).filter(isOver);
+  document.title = over.length
+    ? "⏰ " + over[0].text.slice(0, 28) + " — Billet todo"
+    : "Billet Todo";
+}
+
+/* tick : chronos + comptes à rebours */
+function tick() {
+  if (!unlocked) return;
+  let changed = false, redraw = false;
+
+  ["me", "them"].forEach(list => {
+    live(list).forEach(t => {
+      if (t.done || t.mode !== "down") return;
+      if (t.since && elapsed(t) >= t.dur) {
+        t.ms = t.dur; t.since = null; bump(t);   // figé à 00:00
+        changed = true;
+        if (list === tab) redraw = true;
+        if (!alerted.has(t.id)) { alerted.add(t.id); beep(); }
+      }
+    });
+  });
+
+  if (changed) { saveCache(); queueSync(); }
+  if (redraw) {
+    render();
+    if (!$("timerModal").classList.contains("hidden")) renderTimerSheet();
+  } else {
+    document.querySelectorAll(".task.running, .task.countdown").forEach(li => {
+      const t = (state[tab] || []).find(x => x.id === li.dataset.id);
+      const el = li.querySelector(".time");
+      if (t && el && !t.done) {
+        el.textContent = fmt(remain(t));
+        el.setAttribute("aria-label", "Timer " + fmt(remain(t)));
+      }
+    });
+  }
+  updateTitle();
+}
+setInterval(tick, 1000);
+
+/* ══════════ FEUILLE TIMER ══════════ */
+const PRESETS = [
+  { label: "⏱ Stopwatch", mode: "up" },
+  { label: "✕ No timer", mode: "off" },
+  { label: "1 min", sec: 60 },
+  { label: "5 min", sec: 300 },
+  { label: "10 min", sec: 600 },
+  { label: "25 min", sec: 1500 },
+  { label: "45 min", sec: 2700 },
+  { label: "1 h", sec: 3600 }
+];
+let tmTaskId = null;
+
+function tmTask() { return (state[tab] || []).find(x => x.id === tmTaskId) || null; }
+
+function readLastCustom() {
+  try {
+    const v = Number(localStorage.getItem(LS_LASTCUSTOM));
+    return Number.isFinite(v) && v >= 1000 && v <= 24 * 3600 * 1000 ? v : 0;
+  } catch (e) { return 0; }
+}
+function saveLastCustom(ms) {
+  try { localStorage.setItem(LS_LASTCUSTOM, String(ms)); } catch (e) {}
+}
+function fillCustomInputs(t) {
+  const ms = t && t.mode === "down" ? t.dur : readLastCustom();
+  const totalSec = Math.round(ms / 1000);
+  $("tmCustomMin").value = totalSec >= 60 ? String(Math.floor(totalSec / 60)) : "";
+  $("tmCustomSec").value = totalSec % 60 ? String(totalSec % 60) : "";
+  $("tmCustomHint").textContent = "1 second to 24 hours.";
+  $("tmCustomHint").className = "small";
+}
+
+function openTimer(t) {
+  if (!t || t.done) return;
+  tmTaskId = t.id;
+  fillCustomInputs(t);
+  renderTimerSheet();
+  $("timerModal").classList.remove("hidden");
+}
+function closeTimer() {
+  $("timerModal").classList.add("hidden");
+  tmTaskId = null;
+}
+function overlayClose(e, id) {
+  if (e.target && e.target.id === id) {
+    if (id === "timerModal") closeTimer(); else closeSettings();
+  }
+}
+function renderTimerSheet() {
+  const t = tmTask();
+  if (!t) return;
+  const running = !!t.since;
+  const off = t.mode === "off";
+  const down = t.mode === "down";
+  const left = fmt(remain(t));
+
+  $("tmTitle").textContent = t.text;
+  if (off) {
+    $("tmNow").textContent = "No timer · pick an option below";
+  } else if (down) {
+    $("tmNow").textContent = (isOver(t)
+      ? "Countdown finished · 00:00"
+      : "Countdown " + fmt(t.dur) + " · " + left + " left") +
+      (running ? " · running" : " · paused");
+  } else {
+    $("tmNow").textContent = "Stopwatch · " + left + (running ? " · running" : " · paused");
+  }
+  $("tmToggle").textContent = off ? "NO TIMER" : (running ? "PAUSE" : "RESUME");
+  $("tmToggle").disabled = off || isOver(t);
+
+  const isCustom = down && !PRESETS.some(p => p.sec && p.sec * 1000 === t.dur);
+  if (isCustom) {
+    $("tmCustomHint").textContent = "Current countdown: " + fmt(t.dur);
+    $("tmCustomHint").className = "small";
+  } else {
+    $("tmCustomHint").textContent = "1 second to 24 hours.";
+    $("tmCustomHint").className = "small";
+  }
+
+  const box = $("tmPresets");
+  box.innerHTML = "";
+  PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pbtn";
+    const on = p.mode === "up" ? (!off && !down)
+      : p.mode === "off" ? off
+      : (down && t.dur === p.sec * 1000);
+    if (on) b.classList.add("on");
+    b.textContent = p.label;
+    b.onclick = () => {
+      if (p.mode === "up") setStopwatch();
+      else if (p.mode === "off") setNoTimer();
+      else setCountdownMs(p.sec * 1000);
+    };
+    box.appendChild(b);
+  });
+}
+function setCountdownMs(ms) {
+  const t = tmTask(); if (!t) return;
+  const value = Math.round(ms);
+  if (!Number.isFinite(value) || value < 1000 || value > 24 * 3600 * 1000) return;
+  t.mode = "down";
+  t.dur = value;
+  t.ms = 0; t.since = Date.now(); t.done = false;
+  bump(t); alerted.delete(t.id);
+  saveLastCustom(value);
+  afterChange(); renderTimerSheet(); updateTitle();
+}
+function setCountdown(min) { setCountdownMs(min * 60000); }
+function setStopwatch() {
+  const t = tmTask(); if (!t) return;
+  t.mode = "up"; t.dur = 0;
+  t.ms = 0; t.since = Date.now(); t.done = false;
+  bump(t); alerted.delete(t.id);
+  afterChange(); renderTimerSheet(); updateTitle();
+}
+function setNoTimer() {
+  const t = tmTask(); if (!t) return;
+  t.mode = "off"; t.dur = 0;
+  t.ms = 0; t.since = null;
+  bump(t); alerted.delete(t.id);
+  afterChange(); renderTimerSheet(); updateTitle();
+}
+function applyCustomCountdown() {
+  const t = tmTask(); if (!t) return;
+  const minEl = $("tmCustomMin"), secEl = $("tmCustomSec");
+  const min = Number(minEl.value === "" ? 0 : minEl.value);
+  const sec = Number(secEl.value === "" ? 0 : secEl.value);
+  const total = Math.round(min * 60 + sec);
+  if (!Number.isFinite(total) || total < 1 || total > 24 * 3600) {
+    $("tmCustomHint").textContent = "Enter between 1 second and 24 hours.";
+    $("tmCustomHint").className = "small errmsg";
+    minEl.focus();
+    return;
+  }
+  setCountdownMs(total * 1000);
+  $("tmCustomHint").textContent = "Countdown set to " + fmt(total * 1000) + ".";
+  $("tmCustomHint").className = "small okmsg";
+}
+function tmPauseToggle() {
+  const t = tmTask(); if (!t || t.mode === "off") return;
+  toggleTimer(t);
+  renderTimerSheet();
+}
+function tmReset() {
+  const t = tmTask(); if (!t) return;
+  t.ms = 0; t.since = null;
+  bump(t);
+  alerted.delete(t.id);
+  afterChange(); renderTimerSheet(); updateTitle();
+}
+
+/* ══════════ SETTINGS / CHANGEMENT DE CODE ══════════ */
+let pendingNew = null;
+
+function openSettings() {
+  $("newCodeField").value = "";
+  $("settingsMsg").textContent = "";
+  $("settingsMsg").className = "small";
+  $("rotateWarn").classList.add("hidden");
+  $("soundToggle").checked = soundOn();
+  $("autoTimerToggle").checked = autoTimerOn();
+  $("doneBottomToggle").checked = doneBottomOn();
+  pendingNew = null;
+  $("settingsModal").classList.remove("hidden");
+  setTimeout(() => {
+    if (!$("settingsModal").classList.contains("hidden") && window.innerWidth > 420) {
+      $("newCodeField").focus();
+    }
+  }, 60);
+}
+function closeSettings() {
+  $("settingsModal").classList.add("hidden");
+  $("rotateWarn").classList.add("hidden");
+  pendingNew = null;
+}
+function fillNewCode() {
+  $("newCodeField").value = makeReadableCode();
+  $("newCodeField").focus();
+}
+function askRotate() {
+  const msg = $("settingsMsg");
+  const code = normCode($("newCodeField").value);
+  if (code.length < 8) {
+    msg.className = "small errmsg";
+    msg.textContent = "New code must be at least 8 characters.";
+    return;
+  }
+  if (!session) return;
+  if (code === session.code) {
+    msg.className = "small errmsg";
+    msg.textContent = "That is already your code.";
+    return;
+  }
+  pendingNew = code;
+  msg.className = "small";
+  msg.textContent = "";
+  $("rotateWarnTxt").textContent = "Switch to \u201c" + code + "\u201d? Both lists are re-encrypted, " +
+    "the old encrypted copy is deleted, and every other device has to enter the new code.";
+  $("rotateWarn").classList.remove("hidden");
+}
+function cancelRotate() {
+  pendingNew = null;
+  $("rotateWarn").classList.add("hidden");
+}
+async function doRotate() {
+  if (!pendingNew || !session) return;
+  const msg = $("settingsMsg");
+  const nextCode = pendingNew;
+  pendingNew = null;
+  $("rotateWarn").classList.add("hidden");
+  msg.className = "small";
+  msg.textContent = "Re-encrypting…";
+
+  try {
+    const next = await deriveKeys(nextCode);
+    if (next.room === session.room) throw new Error("same room");
+
+    const blob = await encryptState(next.key, state);
+    await pushBlob(next.room, blob);
+
+    const check = await fetchBlobRetry(next.room, 4);
+    if (!check) throw new Error("write failed");
+    await decryptState(next.key, check);      // prove the new room is readable
+
+    let deleted = true;
+    try {
+      const r = await fetch("/api/state?room=" + encodeURIComponent(session.room), { method: "DELETE" });
+      if (!r.ok) deleted = false;
+    } catch (e) { deleted = false; }
+
+    session = next;
+    try { sessionStorage.setItem(SS_CODE, next.code); } catch (e) {}
+    saveCache();
+    $("newCodeField").value = "";
+    msg.className = "small okmsg";
+    msg.textContent = "Code changed. New code: " + next.code + " — copy it now." +
+      (deleted ? "" : " (old copy could not be deleted)");
+    render(); pull();
+  } catch (e) {
+    msg.className = "small errmsg";
+    msg.textContent = "Could not change code: " + (e && e.message ? e.message : "network error");
+  }
+}
+
+/* ══════════ INIT ══════════ */
+(function init() {
+  const t = localStorage.getItem(LS_TAB);
+  if (t === "me" || t === "them") tab = t;
+  let saved = "";
+  try { saved = sessionStorage.getItem(SS_CODE) || ""; } catch (e) {}
+  if (saved) {
+    $("codeInput").value = saved;
+    unlock(saved);
+  } else {
+    $("codeInput").focus();
+  }
+})();
+</script>
+</body>
+</html>
