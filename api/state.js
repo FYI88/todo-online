@@ -49,13 +49,17 @@ const keyFor = room => "todo:" + room;
 /* ── Vercel Blob ── */
 async function blobRead(room) {
   const { list } = await import("@vercel/blob");
-  const { blobs } = await list({ prefix: "rooms/" + room + "/", limit: 20 });
-  if (!blobs || !blobs.length) return null;
-  const newest = blobs
-    .slice()
-    .sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt))[0];
+  let cursor, newest = null;
+  do {
+    const page = await list({ prefix: "rooms/" + room + "/", limit: 1000, cursor });
+    for (const blob of page.blobs || []) {
+      if (!newest || new Date(blob.uploadedAt) > new Date(newest.uploadedAt)) newest = blob;
+    }
+    cursor = page.hasMore ? page.cursor : null;
+  } while (cursor);
+  if (!newest) return null;
   const r = await fetch(newest.url, { cache: "no-store" });
-  if (!r.ok) return null;
+  if (!r.ok) throw new Error("store-" + r.status);
   return await r.text();
 }
 async function blobWrite(room, blob) {

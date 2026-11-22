@@ -857,8 +857,7 @@ async function fetchBlob(room) {
   const d = await r.json();
   return d && typeof d.blob === "string" ? d.blob : null;
 }
-/* Blob storage lists are eventually consistent: a blob can take a moment to
-   show up. Used only where a just-written room must be read back. */
+/* Retry missing rooms before offering creation: storage listings can lag writes. */
 async function fetchBlobRetry(room, tries) {
   const n = tries || 4;
   for (let i = 0; i < n; i++) {
@@ -899,7 +898,7 @@ async function unlock(code) {
     const cachedBlob = readCache(s.room);
     let remoteBlob = null, netErr = null;
 
-    try { remoteBlob = await fetchBlob(s.room); }
+    try { remoteBlob = await fetchBlobRetry(s.room, 4); }
     catch (e) { netErr = e; }
 
     if (remoteBlob) {
@@ -912,20 +911,24 @@ async function unlock(code) {
       let local = { me: [], them: [] };
       if (cachedBlob) { try { local = await decryptState(s.key, cachedBlob); } catch (e) {} }
       state = mergeState(local, remote);
-    } else if (netErr && netErr.code !== "NOSTORE" && cachedBlob) {
-      try { state = normState(await decryptState(s.key, cachedBlob)); } catch (e) { state = { me: [], them: [] }; }
-      lockMsg("Offline — opened from this device's encrypted cache.", "");
+    } else if (cachedBlob) {
+      state = normState(await decryptState(s.key, cachedBlob));
+      lockMsg("Opened from this device's encrypted cache — checking sync.", "");
     } else if (netErr && netErr.code !== "NOSTORE") {
       lockMsg("Can't reach the server. Check your connection and try again.", "errmsg");
       return;
     } else if (netErr && netErr.code === "NOSTORE") {
       // stockage pas encore branché : on continue en local
-      if (cachedBlob) { try { state = normState(await decryptState(s.key, cachedBlob)); } catch (e) {} }
+      state = normState({});
       lockMsg("Storage not connected on the server — working locally for now.", "");
     } else if (!cachedBlob && pendingNewCode !== code) {
       pendingNewCode = code;
-      lockMsg("No list exists for this code yet. Press UNLOCK again to create it.", "");
+      lockMsg("No saved list found after several checks. Check your code, or press UNLOCK again to create a new list.", "");
       return;
+    } else {
+      state = normState({});
+      // Persist even an empty list so the same code works on a second device.
+      await pushBlob(s.room, await encryptState(s.key, state));
     }
 
     session = s;
