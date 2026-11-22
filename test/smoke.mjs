@@ -229,6 +229,21 @@ async function main() {
   check("list names can be changed", names.names.me === "Alex" && names.names.them === "Sam", JSON.stringify(names));
   check("active list title uses its custom name", names.title === "Alex", names.title);
 
+  const nameSync = await evaluate(`(async () => {
+    const stale = await encryptState(session.key, {
+      me: [], them: [], names: { me: "Me", them: "Him / Her" }, namesRev: 0
+    });
+    await pushBlob(session.room, stale);
+    await pull();
+    return {
+      me: state.names.me, them: state.names.them,
+      title: document.getElementById("title").textContent
+    };
+  })()`, true);
+  check("stale remote data cannot undo a local rename",
+    nameSync.me === "Alex" && nameSync.them === "Sam" && nameSync.title === "Alex",
+    JSON.stringify(nameSync));
+
   const edit = await evaluate(`(() => {
     const t = state.me.find(x => x.text === "Smoke no timer");
     const li = [...document.querySelectorAll("#list .task")].find(x => x.dataset.id === t.id);

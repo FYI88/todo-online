@@ -105,6 +105,31 @@ test("fmt renders mm:ss and h:mm:ss", () => {
   assert.equal(ctx.fmt(3661000), "1:01:01");
 });
 
+test("newer list names survive a pull from stale remote", () => {
+  const local = {
+    me: [], them: [], names: { me: "Alex", them: "Sam" }, namesRev: 200
+  };
+  const stale = {
+    me: [], them: [], names: { me: "Me", them: "Him / Her" }, namesRev: 100
+  };
+  const merged = ctx.mergeState(local, stale);
+  assert.equal(merged.names.me, "Alex");
+  assert.equal(merged.names.them, "Sam");
+  const mergedOtherWay = ctx.mergeState(stale, local);
+  assert.equal(mergedOtherWay.names.me, "Alex");
+  assert.equal(mergedOtherWay.names.them, "Sam");
+});
+
+test("names without a revision do not override a renamed list", () => {
+  const local = {
+    me: [], them: [], names: { me: "Alex", them: "Sam" }, namesRev: 100
+  };
+  const legacy = { me: [], them: [], names: { me: "Me", them: "Him / Her" } };
+  const merged = ctx.mergeState(local, legacy);
+  assert.equal(merged.names.me, "Alex");
+  assert.equal(merged.names.them, "Sam");
+});
+
 test("merge keeps the highest revision", () => {
   const a = { me: [{ id: "1", text: "old", rev: 1, created: 1 }] };
   const b = { me: [{ id: "1", text: "new", rev: 2, created: 1 }] };

@@ -653,7 +653,7 @@
 
 <script>
 /* ══════════════════════════════════════════════════════════════
-   Modèle : { me:[task], them:[task], names:{ me, them } }
+   Modèle : { me:[task], them:[task], names:{ me, them }, namesRev }
    task  : { id, text, done, ms, since, del, rev, created }
    Chiffrement : AES-GCM 256, clé = PBKDF2(code, salt = room).
    room = SHA-256("bt-room:"+code) tronqué → le serveur ne voit jamais le code.
@@ -729,7 +729,8 @@ function normState(s) {
   const clean = value => String(value == null ? "" : value).trim().slice(0, 24);
   return {
     me: normList(s && s.me), them: normList(s && s.them),
-    names: { me: clean(names.me) || "Me", them: clean(names.them) || "Him / Her" }
+    names: { me: clean(names.me) || "Me", them: clean(names.them) || "Him / Her" },
+    namesRev: s && Number.isFinite(+s.namesRev) ? Math.max(0, +s.namesRev) : 0
   };
 }
 function mergeLists(a, b) {
@@ -743,14 +744,15 @@ function mergeLists(a, b) {
 }
 function mergeState(a, b) {
   const A = normState(a), B = normState(b);
+  const newer = B.namesRev > A.namesRev ? B : A;
   return {
     me: mergeLists(A.me, B.me), them: mergeLists(A.them, B.them),
-    names: B.names || A.names
+    names: newer.names, namesRev: newer.namesRev
   };
 }
 function canon(s) {
   const n = normState(s);
-  return JSON.stringify({ me: n.me, them: n.them, names: n.names });
+  return JSON.stringify({ me: n.me, them: n.them, names: n.names, namesRev: n.namesRev });
 }
 function hasTimer(t) {
   return !!t && (t.mode === "up" || t.mode === "down");
@@ -1112,6 +1114,7 @@ function saveListNames() {
     me: $("nameMeField").value.trim().slice(0, 24) || "Me",
     them: $("nameThemField").value.trim().slice(0, 24) || "Him / Her"
   };
+  state.namesRev = Math.max(Date.now(), (state.namesRev || 0) + 1);
   $("namesMsg").textContent = "Saved to this encrypted list.";
   afterChange();
 }
