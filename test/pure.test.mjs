@@ -55,6 +55,20 @@ test("unknown / missing mode is treated as no timer", () => {
   assert.equal(ctx.hasTimer(ctx.normTask({ text: "x", mode: "bogus" })), false);
 });
 
+test("subtasks are normalized and empty ones dropped", () => {
+  const t = ctx.normTask({
+    text: "x", subs: [
+      { id: "s1", text: "first", done: true },
+      { id: "s2", text: "  ", done: false },
+      null
+    ]
+  });
+  assert.equal(t.subs.length, 1);
+  assert.equal(t.subs[0].id, "s1");
+  assert.equal(t.subs[0].text, "first");
+  assert.equal(t.subs[0].done, true);
+});
+
 test("stopwatch keeps its timer fields", () => {
   const t = ctx.normTask({ text: "x", mode: "up", ms: 1500 });
   assert.equal(t.mode, "up");

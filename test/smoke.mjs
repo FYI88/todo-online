@@ -240,6 +240,34 @@ async function main() {
   })()`);
   check("task text edits with Enter", edit.text === "Smoke edited" && edit.inputGone, JSON.stringify(edit));
 
+  const subs = await evaluate(`(() => {
+    const t = state.me.find(x => x.text === "Smoke edited");
+    addSubtask(t.id, "Buy milk");
+    addSubtask(t.id, "Pay bill");
+    const s1 = t.subs[0].id, s2 = t.subs[1].id;
+    toggleSubtask(t, s1);
+    const afterOne = { parentDone: t.done, doneCount: t.subs.filter(s => s.done).length };
+    toggleSubtask(t, s2);
+    const afterAll = { parentDone: t.done, doneCount: t.subs.filter(s => s.done).length };
+    const domCount = document.querySelectorAll('.task-wrap[data-id="' + t.id + '"] .subtask').length;
+    toggleDone(t);
+    const afterParent = { parentDone: t.done, allUndone: t.subs.every(s => !s.done) };
+    removeSubtask(t, s1);
+    const removed = t.subs.length === 1;
+    beginSubEdit(t, s2, document.querySelector('.subtask[data-sub="' + s2 + '"]'));
+    const input = document.querySelector('.subtask[data-sub="' + s2 + '"] input');
+    input.value = "Pay rent";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    return { afterOne, afterAll, domCount, afterParent, removed, text: t.subs[0].text };
+  })()`);
+  check("subtasks render under their parent", subs.domCount === 2, JSON.stringify(subs));
+  check("finishing all subtasks finishes the parent",
+    subs.afterOne.parentDone === false && subs.afterOne.doneCount === 1 &&
+    subs.afterAll.parentDone === true && subs.afterAll.doneCount === 2, JSON.stringify(subs));
+  check("parent completion cascades to subtasks",
+    subs.afterParent.parentDone === false && subs.afterParent.allUndone, JSON.stringify(subs));
+  check("subtasks can be deleted and edited", subs.removed && subs.text === "Pay rent", JSON.stringify(subs));
+
   const ordering = await evaluate(`(() => {
     addTask("Smoke order target");
     const before = live("me").map(x => x.id);

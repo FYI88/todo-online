@@ -39,6 +39,11 @@ Small extras: deleting (single or `Clear done`) shows a 6-second **UNDO** toast;
    - a default new-task timer: none, stopwatch, or 5 / 15 / 25 minutes;
    - encrypted JSON export/import backups. Import merges with the current list and requires
      the same access code.
+7. **Subtasks / steps:** click `+` on a task to add steps. Steps appear nested under the task
+   with an `x/y` counter that can collapse or expand them. Click a step to edit it; use the
+   small check/✕ controls to complete or delete it. Completion cascades both ways: finishing
+   all steps finishes the parent, and changing the parent finishes or reopens every step.
+   Steps are stored inside the encrypted task and sync with it.
 
 ## How the code gate works
 

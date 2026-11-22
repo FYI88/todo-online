@@ -156,6 +156,21 @@
   .task-edit { flex:1; min-width:0; border:2px solid var(--accent); border-radius:8px; background:#fffdf7; color:var(--ink); font:inherit; padding:5px 7px; }
   .task-edit:focus { outline:none; box-shadow:0 0 0 2px var(--saffron); }
   .task-tools { display:flex; align-items:center; gap:3px; flex:none; }
+  .task-wrap { display:flex; flex-direction:column; min-width:0; }
+  .subtasks { list-style:none; margin:0 0 0 40px; padding:3px 0 6px 13px; border-left:2px dashed rgba(43,36,28,.3); display:flex; flex-direction:column; gap:5px; }
+  .subtask { display:flex; align-items:center; gap:8px; font-size:.82rem; line-height:1.3; animation:pop .18s ease; }
+  .subtask .check { width:20px; height:20px; font-size:.65rem; }
+  .subtask .txt { font-size:.82rem; }
+  .subtask.done .txt { color:var(--muted-fg); text-decoration:line-through; }
+  .subtask.done .check { background:var(--muted); color:var(--ok-fg); }
+  .subtask .del { opacity:.45; }
+  .subcount { font:800 .68rem inherit; color:var(--muted-fg); background:var(--muted); border-radius:99px; padding:3px 7px; cursor:pointer; }
+  .subcount:hover { color:var(--ink); }
+  .subadd { width:100%; margin-top:2px; border:1.5px dashed rgba(43,36,28,.35); background:transparent; color:var(--muted-fg); border-radius:7px; padding:5px; font:700 .74rem inherit; cursor:pointer; }
+  .subadd:hover { color:var(--ink); border-color:var(--ink); }
+  .subrow { display:flex; gap:6px; margin-top:2px; }
+  .subrow input { flex:1; min-width:0; border:1.5px solid var(--ink); border-radius:7px; padding:5px 7px; font:inherit; font-size:.78rem; }
+  .subrow button { border:1.5px solid var(--ink); border-radius:7px; background:var(--ink); color:var(--card); font:800 .7rem inherit; cursor:pointer; }
   .task-tool { border:1.5px solid transparent; background:none; color:#a99d87; border-radius:6px; padding:3px 5px; font:800 .72rem ui-monospace,monospace; cursor:pointer; }
   .task-tool:hover, .task-tool:focus-visible { color:var(--ink); border-color:var(--ink); background:var(--muted); outline:none; }
   .task-tool:disabled { opacity:.3; cursor:default; }
@@ -679,6 +694,16 @@ function normTask(t) {
     text: String(t.text == null ? "" : t.text).slice(0, 300),
     done: !!t.done
   };
+  if (Array.isArray(t.subs)) {
+    out.subs = t.subs
+      .map(s => s && typeof s === "object" ? {
+        id: typeof s.id === "string" && s.id ? s.id : uid(),
+        text: String(s.text == null ? "" : s.text).trim().slice(0, 140),
+        done: !!s.done
+      } : null)
+      .filter(s => s && s.text)
+      .slice(0, 60);
+  }
   if (Number.isFinite(+t.order)) out.order = +t.order;
   if (timer) {
     out.ms = Number.isFinite(+t.ms) ? Math.max(0, +t.ms) : 0;
@@ -1123,6 +1148,57 @@ function beginEdit(t, li) {
   input.addEventListener("blur", () => finish(true), { once:true });
 }
 
+function addSubtask(taskId, text) {
+  const t = (state[tab] || []).find(x => x.id === taskId);
+  const value = String(text || "").trim().slice(0, 140);
+  if (!t || !value) return;
+  if (!Array.isArray(t.subs)) t.subs = [];
+  t.subs.push({ id: uid(), text: value, done: false });
+  addSubFor.delete(taskId); pendingSubText.delete(taskId);
+  collapsedSubs.delete(taskId);
+  bump(t); afterChange();
+}
+function toggleSubtask(t, sid) {
+  const s = (t.subs || []).find(x => x.id === sid);
+  if (!s) return;
+  s.done = !s.done;
+  const subs = t.subs || [];
+  if (subs.length && subs.every(x => x.done) && !t.done) {
+    if (hasTimer(t)) { t.ms = elapsed(t); t.since = null; }
+    t.done = true;
+  } else if (subs.some(x => !x.done) && t.done) {
+    t.done = false;
+    if (hasTimer(t)) t.since = Date.now();
+  }
+  bump(t); afterChange();
+}
+function removeSubtask(t, sid) {
+  if (!Array.isArray(t.subs)) return;
+  t.subs = t.subs.filter(x => x.id !== sid);
+  bump(t); afterChange();
+}
+function beginSubEdit(t, sid, row) {
+  const s = (t.subs || []).find(x => x.id === sid);
+  if (!s || row.querySelector("input")) return;
+  const input = document.createElement("input");
+  input.className = "task-edit"; input.type = "text"; input.maxLength = 140;
+  input.value = s.text; input.setAttribute("aria-label", "Edit step");
+  row.querySelector(".txt").replaceWith(input); input.focus(); input.select();
+  const finish = save => {
+    if (save) {
+      const value = input.value.trim();
+      if (value && value !== s.text) { s.text = value; bump(t); afterChange(); return; }
+    }
+    render();
+  };
+  const key = e => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  };
+  input.addEventListener("keydown", key);
+  input.addEventListener("blur", () => finish(true), { once:true });
+}
+
 function renderSub() {
   const items = live(tab);
   const doneN = items.filter(t => t.done).length;
@@ -1137,8 +1213,11 @@ function renderSub() {
 function sortedItems(name) {
   const query = ($("taskSearch") && tab === name ? $("taskSearch").value.trim().toLowerCase() : "");
   const filter = tab === name ? currentFilter : "all";
-  const items = live(name).filter(t => (!query || t.text.toLowerCase().includes(query)) &&
-    (filter === "all" || (filter === "done" ? t.done : !t.done)));
+  const items = live(name).filter(t => {
+    const hay = (t.text + " " + (t.subs || []).map(s => s.text).join(" ")).toLowerCase();
+    return (!query || hay.includes(query)) &&
+      (filter === "all" || (filter === "done" ? t.done : !t.done));
+  });
   if (!doneBottomOn()) return items;
   return items.slice().sort((a, b) =>
     (a.done === b.done ? 0 : (a.done ? 1 : -1)) ||
@@ -1146,6 +1225,9 @@ function sortedItems(name) {
     (a.id < b.id ? -1 : 1));
 }
 let currentFilter = "all";
+const collapsedSubs = new Set();
+const addSubFor = new Set();
+const pendingSubText = new Map();
 
 function render() {
   const items = sortedItems(tab);
@@ -1166,7 +1248,11 @@ function render() {
   const list = $("list");
   list.innerHTML = "";
   items.forEach(t => {
-    const li = document.createElement("li");
+    const wrap = document.createElement("li");
+    wrap.className = "task-wrap";
+    wrap.dataset.id = t.id;
+
+    const li = document.createElement("div");
     li.className = "task"
       + (t.done ? " done" : (t.since ? " running" : (t.ms > 0 ? " paused" : "")))
       + (t.mode === "down" ? " countdown" : "")
@@ -1206,6 +1292,19 @@ function render() {
     const position = visible.findIndex(x => x.id === t.id);
     up.disabled = position <= 0; down.disabled = position < 0 || position >= visible.length - 1;
     tools.append(up, down);
+    const subs = t.subs || [];
+    if (subs.length) {
+      const subCount = document.createElement("button");
+      subCount.className = "subcount"; subCount.type = "button"; subCount.dataset.act = "subs";
+      subCount.textContent = subs.filter(s => s.done).length + "/" + subs.length;
+      subCount.title = "Show or hide steps";
+      subCount.setAttribute("aria-label", "Toggle steps");
+      tools.appendChild(subCount);
+    }
+    const addSub = document.createElement("button");
+    addSub.className = "task-tool"; addSub.type = "button"; addSub.dataset.act = "subadd";
+    addSub.textContent = "+"; addSub.title = "Add a step"; addSub.setAttribute("aria-label", "Add a step");
+    tools.appendChild(addSub);
     li.append(check, txt, tools, del);
 
     if (timersShownOn()) {
@@ -1229,7 +1328,60 @@ function render() {
       li.appendChild(time);
     }
 
-    list.appendChild(li);
+    wrap.appendChild(li);
+
+    if (subs.length && !collapsedSubs.has(t.id)) {
+      const subList = document.createElement("ul");
+      subList.className = "subtasks";
+      subs.forEach(s => {
+        const sli = document.createElement("li");
+        sli.className = "subtask" + (s.done ? " done" : "");
+        sli.dataset.sub = s.id;
+        const chk = document.createElement("button");
+        chk.className = "check"; chk.type = "button"; chk.dataset.act = "subdone";
+        chk.textContent = "✓"; chk.setAttribute("aria-label", s.done ? "Mark step not done" : "Mark step done");
+        chk.setAttribute("aria-pressed", s.done ? "true" : "false");
+        const stxt = document.createElement("span");
+        stxt.className = "txt editable"; stxt.textContent = s.text;
+        stxt.title = "Click to edit"; stxt.dataset.act = "subedit";
+        const sdel = document.createElement("button");
+        sdel.className = "del"; sdel.type = "button"; sdel.dataset.act = "subdel";
+        sdel.textContent = "✕"; sdel.setAttribute("aria-label", "Delete step");
+        sli.append(chk, stxt, sdel);
+        subList.appendChild(sli);
+      });
+      wrap.appendChild(subList);
+    }
+    if (addSubFor.has(t.id)) {
+      const row = document.createElement("div");
+      row.className = "subrow";
+      const input = document.createElement("input");
+      input.type = "text"; input.maxLength = 140; input.placeholder = "New step…";
+      input.setAttribute("aria-label", "New step text");
+      input.value = pendingSubText.get(t.id) || "";
+      const ok = document.createElement("button"); ok.type = "button"; ok.dataset.act = "subaddsave";
+      ok.textContent = "ADD";
+      const cancel = document.createElement("button"); cancel.type = "button"; cancel.dataset.act = "subaddcancel";
+      cancel.textContent = "×"; cancel.title = "Cancel";
+      row.append(input, ok, cancel);
+      wrap.appendChild(row);
+    }
+    list.appendChild(wrap);
+  });
+
+  document.querySelectorAll(".subrow input").forEach(input => {
+    input.addEventListener("input", () => {
+      const wrap = input.closest(".task-wrap");
+      pendingSubText.set(wrap.dataset.id, input.value);
+    });
+    input.addEventListener("keydown", e => {
+      const wrap = input.closest(".task-wrap");
+      if (e.key === "Enter") { e.preventDefault(); addSubtask(wrap.dataset.id, input.value); }
+      else if (e.key === "Escape") {
+        e.preventDefault(); addSubFor.delete(wrap.dataset.id);
+        pendingSubText.delete(wrap.dataset.id); render();
+      }
+    });
   });
 
   const doneN = items.filter(t => t.done).length;
@@ -1338,6 +1490,7 @@ function toggleDone(t) {
     if (hasTimer(t)) { t.ms = elapsed(t); t.since = null; }
     t.done = true;
   }
+  if (Array.isArray(t.subs)) t.subs.forEach(s => { s.done = t.done; });
   bump(t);
   afterChange();
 }
@@ -1407,23 +1560,48 @@ $("addForm").addEventListener("submit", e => {
 $("list").addEventListener("click", e => {
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  const li = btn.closest(".task");
-  const t = (state[tab] || []).find(x => x.id === li.dataset.id);
+  const wrap = btn.closest(".task-wrap");
+  const li = wrap && wrap.querySelector(".task");
+  const t = wrap && (state[tab] || []).find(x => x.id === wrap.dataset.id);
   if (!t) return;
-  if (btn.dataset.act === "done") toggleDone(t);
-  else if (btn.dataset.act === "del") removeTask(t);
-  else if (btn.dataset.act === "time") openTimer(t);
-  else if (btn.dataset.act === "edit") beginEdit(t, li);
-  else if (btn.dataset.act === "up") moveTask(t, -1);
-  else if (btn.dataset.act === "down") moveTask(t, 1);
+  const act = btn.dataset.act;
+  if (act === "done") toggleDone(t);
+  else if (act === "del") removeTask(t);
+  else if (act === "time") openTimer(t);
+  else if (act === "edit") beginEdit(t, li);
+  else if (act === "up") moveTask(t, -1);
+  else if (act === "down") moveTask(t, 1);
+  else if (act === "subs") {
+    if (collapsedSubs.has(t.id)) collapsedSubs.delete(t.id); else collapsedSubs.add(t.id);
+    render();
+  } else if (act === "subadd") {
+    if (addSubFor.has(t.id)) addSubFor.delete(t.id);
+    else { addSubFor.add(t.id); pendingSubText.delete(t.id); }
+    render();
+    const input = document.querySelector('.task-wrap[data-id="' + t.id + '"] .subrow input');
+    if (input) input.focus();
+  } else if (act === "subaddsave") {
+    const input = document.querySelector('.task-wrap[data-id="' + t.id + '"] .subrow input');
+    addSubtask(t.id, input ? input.value : "");
+  } else if (act === "subaddcancel") {
+    addSubFor.delete(t.id); pendingSubText.delete(t.id); render();
+  } else if (act === "subdone" || act === "subdel" || act === "subedit") {
+    const sid = btn.closest(".subtask").dataset.sub;
+    if (act === "subdone") toggleSubtask(t, sid);
+    else if (act === "subdel") removeSubtask(t, sid);
+    else beginSubEdit(t, sid, btn.closest(".subtask"));
+  }
 });
 
 $("list").addEventListener("dblclick", e => {
   const txt = e.target.closest(".txt");
   if (!txt) return;
-  const li = txt.closest(".task");
-  const t = (state[tab] || []).find(x => x.id === li.dataset.id);
-  if (t) beginEdit(t, li);
+  const wrap = txt.closest(".task-wrap");
+  const t = wrap && (state[tab] || []).find(x => x.id === wrap.dataset.id);
+  if (!t) return;
+  const sub = txt.closest(".subtask");
+  if (sub) beginSubEdit(t, sub.dataset.sub, sub);
+  else beginEdit(t, wrap.querySelector(".task"));
 });
 
 $("clearDone").addEventListener("click", clearDone);
