@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Billet Todo</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317838b'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='%23f6f1e6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/PICS/site-icon.png">
+<link rel="apple-touch-icon" href="/PICS/site-icon.png">
 <meta name="theme-color" content="#f6f1e6">
 <style>
   /* ═══ «Billet de Tanger» — papier crème, encre, teal petit-taxi, safran.
@@ -214,6 +215,66 @@
     box-shadow:var(--shadow); padding:22px 20px 18px;
     width:100%; max-width:440px; max-height:88vh; overflow:auto;
   }
+  .settings-sheet { max-width:500px; padding:0; overflow:hidden; }
+  .settings-head {
+    padding:22px 22px 18px; background:var(--ink); color:var(--card);
+    position:relative; overflow:hidden;
+  }
+  .settings-head::after {
+    content:""; position:absolute; width:120px; height:120px; right:-38px; top:-48px;
+    border:2px solid rgba(224,167,62,.65); border-radius:50%; transform:rotate(18deg);
+    box-shadow:0 0 0 8px rgba(224,167,62,.08), 0 0 0 16px rgba(224,167,62,.06);
+  }
+  .settings-head .kicker { color:var(--saffron-soft); }
+  .settings-head h2 { color:var(--card); font-size:1.35rem; letter-spacing:-.02em; }
+  .settings-head .small { color:#d8d0c0; max-width:380px; }
+  .settings-body { padding:0 18px 18px; }
+  .settings-section { padding:18px 4px 17px; border-bottom:2px dashed rgba(43,36,28,.22); }
+  .settings-section:last-child { border-bottom:0; padding-bottom:4px; }
+  .settings-section > .kicker { display:flex; align-items:center; gap:8px; }
+  .settings-section > .kicker::before {
+    content:""; width:7px; height:7px; border-radius:50%; background:var(--teal); flex:none;
+  }
+  .settings-section:nth-child(3) > .kicker::before { background:var(--saffron); }
+  .settings-section:nth-child(4) > .kicker::before { background:var(--wrong-fg); }
+  .settings-section:nth-child(5) > .kicker::before { background:var(--muted-fg); }
+  .setting-row {
+    display:flex; align-items:center; justify-content:space-between; gap:14px;
+    margin-top:12px; padding:11px 12px; background:rgba(236,229,213,.42);
+    border:1.5px solid rgba(43,36,28,.2); border-radius:10px;
+  }
+  .setting-copy { min-width:0; }
+  .setting-copy strong { display:block; font-size:.88rem; line-height:1.25; }
+  .setting-copy span { display:block; margin-top:3px; color:var(--muted-fg); font-size:.75rem; line-height:1.35; }
+  .switch { position:relative; width:42px; height:24px; flex:none; }
+  .switch input { position:absolute; opacity:0; width:1px; height:1px; }
+  .switch span {
+    position:absolute; inset:0; background:#d2c6b1; border:2px solid var(--ink); border-radius:99px;
+    cursor:pointer; transition:background .12s ease;
+  }
+  .switch span::after {
+    content:""; position:absolute; width:16px; height:16px; left:2px; top:2px;
+    background:var(--card); border:1.5px solid var(--ink); border-radius:50%;
+    transition:transform .12s ease;
+  }
+  .switch input:checked + span { background:var(--teal); }
+  .switch input:checked + span::after { transform:translateX(18px); }
+  .switch input:focus-visible + span { outline:3px solid var(--saffron); outline-offset:2px; }
+  .settings-code { margin-top:12px; }
+  .settings-code > label { display:block; font-size:.74rem; color:var(--muted-fg); font-weight:700; margin-bottom:7px; }
+  .settings-code-row { display:flex; gap:8px; }
+  .settings-code-row .codefield { min-width:0; padding:9px 10px; font-size:.9rem; }
+  .settings-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .settings-actions .btn { flex:1; min-width:120px; }
+  .settings-actions .btn.primary { background:var(--teal); border-color:var(--ink); }
+  .settings-actions .btn.primary:hover { background:#116d74; }
+  .settings-actions .btn.danger { background:var(--wrong); color:var(--wrong-fg); }
+  .settings-actions .btn.danger:hover { background:#ffb5bb; }
+  .settings-close { width:100%; margin-top:10px; }
+  .settings-sheet .warnbox { margin-top:12px; }
+  .settings-sheet .warnbox .btnrow { display:flex; gap:8px; flex-wrap:wrap; }
+  .settings-sheet .warnbox .btn { flex:1; min-width:145px; }
+  .settings-sheet .btn:disabled { opacity:.45; }
   .sheet h2 { font-size:1.05rem; font-weight:800; line-height:1.35; margin-top:2px; }
   .sheet p { margin-top:6px; }
   .presets { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
@@ -435,75 +496,77 @@
 
 <!-- ══════ SETTINGS SHEET ══════ -->
 <div class="overlay hidden" id="settingsModal" onclick="overlayClose(event,'settingsModal')">
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
-    <div class="kicker">Settings</div>
-    <h2 id="setTitle">Code & options</h2>
-    <p class="small">Re-encrypts both lists under a new code, then deletes the old encrypted copy.
-      Every other device must enter the new code.</p>
-
-    <div class="field">
-      <label for="newCodeField">New code</label>
-      <div style="display:flex;gap:8px">
-        <input id="newCodeField" type="text" spellcheck="false" autocomplete="off" maxlength="64" placeholder="at least 8 characters">
-        <button class="btn sm ghost" style="flex:none" onclick="fillNewCode()">NEW</button>
-      </div>
+  <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="settings-head">
+      <div class="kicker">Control desk</div>
+      <h2 id="setTitle">Code &amp; options</h2>
+      <p class="small">A few quiet switches for this little shared list.</p>
     </div>
+    <div class="settings-body">
+      <section class="settings-section">
+        <div class="kicker">Access code</div>
+        <div class="settings-code">
+          <label for="newCodeField">Replace the current code</label>
+          <div class="settings-code-row">
+            <input class="codefield" id="newCodeField" type="text" spellcheck="false" autocomplete="off" maxlength="64" placeholder="at least 8 characters">
+            <button class="btn sm ghost" style="flex:none" onclick="fillNewCode()">NEW CODE</button>
+          </div>
+          <div class="settings-actions">
+            <button class="btn sm primary" onclick="askRotate()">CHANGE CODE</button>
+          </div>
+          <div class="warnbox hidden" id="rotateWarn">
+            <p class="small" id="rotateWarnTxt"></p>
+            <div class="btnrow">
+              <button class="btn sm danger" onclick="doRotate()">YES, CHANGE IT</button>
+              <button class="btn sm ghost" onclick="cancelRotate()">CANCEL</button>
+            </div>
+          </div>
+          <p class="small" id="settingsMsg" style="margin-top:10px"></p>
+        </div>
+      </section>
 
-    <div class="btnrow">
-      <button class="btn sm" onclick="askRotate()">CHANGE CODE</button>
-      <button class="btn sm ghost" onclick="closeSettings()">CLOSE</button>
-    </div>
+      <section class="settings-section">
+        <div class="kicker">Alerts</div>
+        <div class="setting-row">
+          <div class="setting-copy"><strong>Countdown chime</strong><span>Beep when a timer reaches 00:00.</span></div>
+          <label class="switch"><input type="checkbox" id="soundToggle" onchange="setSound(this.checked)"><span></span></label>
+        </div>
+        <div class="settings-actions"><button class="btn sm ghost" onclick="testBeep()">PLAY TEST CHIME</button></div>
+      </section>
 
-    <div class="warnbox hidden" id="rotateWarn">
-      <p class="small" id="rotateWarnTxt"></p>
-      <div class="btnrow">
-        <button class="btn sm" onclick="doRotate()">YES, CHANGE</button>
-        <button class="btn sm ghost" onclick="cancelRotate()">CANCEL</button>
-      </div>
-    </div>
+      <section class="settings-section">
+        <div class="kicker">Timers</div>
+        <div class="setting-row">
+          <div class="setting-copy"><strong>Show timers on tasks</strong><span>Keep the timer controls and saved timer data.</span></div>
+          <label class="switch"><input type="checkbox" id="showTimersToggle" onchange="askHideTimers(this)"><span></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-copy"><strong>Start a stopwatch automatically</strong><span>New tasks begin counting immediately.</span></div>
+          <label class="switch"><input type="checkbox" id="autoTimerToggle" onchange="setAutoTimer(this.checked)"><span></span></label>
+        </div>
+        <div class="warnbox hidden" id="hideTimersWarn">
+          <p class="small">Hiding timers removes every saved timer from both lists and from the
+            synced data — not just the buttons. This cannot be undone.</p>
+          <div class="btnrow">
+            <button class="btn sm danger" onclick="confirmHideTimers()">HIDE &amp; DELETE TIMERS</button>
+            <button class="btn sm ghost" onclick="cancelHideTimers()">CANCEL</button>
+          </div>
+        </div>
+      </section>
 
-    <p class="small" id="settingsMsg" style="margin-top:10px"></p>
+      <section class="settings-section">
+        <div class="kicker">Lists</div>
+        <div class="setting-row">
+          <div class="setting-copy"><strong>Keep finished tasks at the bottom</strong><span>Open work stays in view first.</span></div>
+          <label class="switch"><input type="checkbox" id="doneBottomToggle" onchange="setDoneBottom(this.checked)"><span></span></label>
+        </div>
+      </section>
 
-    <hr class="thin">
-    <div class="kicker">Alerts</div>
-    <label class="checkline">
-      <input type="checkbox" id="soundToggle" onchange="setSound(this.checked)">
-      Beep when a countdown reaches 00:00
-    </label>
-    <div class="btnrow">
-      <button class="btn sm ghost" onclick="testBeep()">TEST SOUND</button>
-    </div>
-
-    <hr class="thin">
-    <div class="kicker">Timers</div>
-    <label class="checkline">
-      <input type="checkbox" id="showTimersToggle" onchange="askHideTimers(this)">
-      Show timers on tasks
-    </label>
-    <label class="checkline">
-      <input type="checkbox" id="autoTimerToggle" onchange="setAutoTimer(this.checked)">
-      Start a stopwatch automatically
-    </label>
-    <div class="warnbox hidden" id="hideTimersWarn">
-      <p class="small">Hiding timers removes every saved timer from both lists and from the
-        synced data — not just the buttons. This cannot be undone.</p>
-      <div class="btnrow">
-        <button class="btn sm" onclick="confirmHideTimers()">HIDE &amp; DELETE TIMERS</button>
-        <button class="btn sm ghost" onclick="cancelHideTimers()">CANCEL</button>
-      </div>
-    </div>
-
-    <hr class="thin">
-    <div class="kicker">Lists</div>
-    <label class="checkline">
-      <input type="checkbox" id="doneBottomToggle" onchange="setDoneBottom(this.checked)">
-      Keep finished tasks at the bottom
-    </label>
-
-    <hr class="thin">
-    <div class="kicker">This device</div>
-    <div class="btnrow">
-      <button class="btn sm ghost" onclick="lockNow()">LOCK NOW</button>
+      <section class="settings-section">
+        <div class="kicker">This device</div>
+        <div class="settings-actions"><button class="btn sm danger" onclick="lockNow()">LOCK THIS DEVICE</button></div>
+      </section>
+      <button class="btn sm ghost settings-close" onclick="closeSettings()">DONE</button>
     </div>
   </div>
 </div>
