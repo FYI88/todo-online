@@ -161,9 +161,13 @@ async function main() {
     addTask("Smoke no timer");
     const t = state.me.find(x => x.text === "Smoke no timer");
     const li = [...document.querySelectorAll("#list .task")].find(x => x.dataset.id === t.id);
-    return { mode: t.mode, since: t.since, pillOff: !!li.querySelector(".time.off") };
+    return {
+      hasMode: "mode" in t, hasMs: "ms" in t, hasSince: "since" in t, hasDur: "dur" in t,
+      pillOff: !!li.querySelector(".time.off")
+    };
   })()`);
-  check("new task can have no timer", added.mode === "off" && added.since === null, JSON.stringify(added));
+  check("new task can have no timer fields",
+    !added.hasMode && !added.hasMs && !added.hasSince && !added.hasDur, JSON.stringify(added));
   check("no-timer pill is shown", added.pillOff === true);
 
   const sheet = await evaluate(`(() => {
@@ -197,21 +201,68 @@ async function main() {
     const btn = [...document.querySelectorAll("#tmPresets .pbtn")].find(b => /No timer/.test(b.textContent));
     btn.click();
     const t = state.me.find(x => x.text === "Smoke no timer");
-    return { mode: t.mode, dur: t.dur };
+    return { hasMode: "mode" in t, hasMs: "ms" in t, hasDur: "dur" in t };
   })()`);
-  check("timer can be removed again", noTimerAgain.mode === "off" && noTimerAgain.dur === 0, JSON.stringify(noTimerAgain));
+  check("timer can be removed again",
+    !noTimerAgain.hasMode && !noTimerAgain.hasMs && !noTimerAgain.hasDur, JSON.stringify(noTimerAgain));
   await evaluate("closeTimer()");
 
   const prefs = await evaluate(`(() => {
     openSettings();
     const r = {
       auto: document.getElementById("autoTimerToggle").checked,
+      show: document.getElementById("showTimersToggle").checked,
       bottom: document.getElementById("doneBottomToggle").checked
     };
     closeSettings();
     return r;
   })()`);
-  check("settings reflect stored prefs", prefs.auto === false && prefs.bottom === false, JSON.stringify(prefs));
+  check("settings reflect stored prefs",
+    prefs.auto === false && prefs.show === true && prefs.bottom === false, JSON.stringify(prefs));
+
+  const hidden = await evaluate(`(() => {
+    confirmHideTimers();
+    const all = [...state.me, ...state.them];
+    const first = state.me.find(t => !t.done);
+    openTimer(first);
+    return {
+      pref: timersShownOn(),
+      pills: document.querySelectorAll("#list .time").length,
+      timerFields: all.filter(t => "mode" in t || "ms" in t || "since" in t || "dur" in t).length,
+      modalOpen: !document.getElementById("timerModal").classList.contains("hidden"),
+      toggle: document.getElementById("showTimersToggle").checked,
+      foot: document.getElementById("footHint").textContent
+    };
+  })()`);
+  check("hide timers removes every timer node",
+    hidden.pref === false && hidden.pills === 0, JSON.stringify(hidden));
+  check("hide timers deletes timer fields from both lists",
+    hidden.timerFields === 0, JSON.stringify(hidden));
+  check("timer sheet is blocked while hidden", hidden.modalOpen === false, JSON.stringify(hidden));
+  check("settings + footer reflect hidden timers",
+    hidden.toggle === false && /hidden/i.test(hidden.foot), JSON.stringify(hidden));
+
+  const hiddenAdd = await evaluate(`(() => {
+    addTask("Smoke hidden");
+    const t = state.me.find(x => x.text === "Smoke hidden");
+    return {
+      hasMode: "mode" in t, hasMs: "ms" in t, hasSince: "since" in t, hasDur: "dur" in t
+    };
+  })()`);
+  check("new tasks stay timer-free while hidden",
+    !hiddenAdd.hasMode && !hiddenAdd.hasMs && !hiddenAdd.hasSince && !hiddenAdd.hasDur,
+    JSON.stringify(hiddenAdd));
+
+  const shown = await evaluate(`(() => {
+    setTimersShown(true);
+    return {
+      pref: timersShownOn(),
+      tasks: document.querySelectorAll("#list .task").length,
+      pills: document.querySelectorAll("#list .time").length
+    };
+  })()`);
+  check("timers can be shown again",
+    shown.pref === true && shown.tasks > 0 && shown.pills === shown.tasks, JSON.stringify(shown));
 
   const order = await evaluate(`(() => {
     addTask("Smoke open");
@@ -251,9 +302,19 @@ async function main() {
     await save(base + "-list" + ext);
     await evaluate("openSettings()");
     await save(base + "-settings" + ext);
-    await evaluate(`closeSettings(); openTimer(state.me.find(t => !t.done && t.mode === "off"))`);
+    await evaluate(`(() => {
+      const cb = document.getElementById("showTimersToggle");
+      cb.checked = false;
+      askHideTimers(cb);
+    })()`);
+    await save(base + "-settings-hide" + ext);
+    await evaluate("cancelHideTimers(); closeSettings()");
+    await evaluate(`openTimer(state.me.find(t => !t.done && !hasTimer(t)))`);
     await save(base + "-timer" + ext);
     await evaluate("closeTimer()");
+    await evaluate("confirmHideTimers(); closeSettings()");
+    await save(base + "-list-hidden" + ext);
+    await evaluate("setTimersShown(true)");
   }
 }
 

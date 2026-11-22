@@ -387,7 +387,7 @@
 
     <hr class="thin">
     <div class="footrow">
-      <span class="small">Click a timer to set a countdown or remove it · <kbd>Enter</kbd> adds</span>
+      <span class="small" id="footHint">Click a timer to set a countdown or remove it · <kbd>Enter</kbd> adds</span>
       <button class="linkbtn" id="clearDone" disabled>Clear done</button>
     </div>
 
@@ -427,7 +427,7 @@
 
     <div class="btnrow">
       <button class="btn sm" id="tmToggle" onclick="tmPauseToggle()">PAUSE</button>
-      <button class="btn sm ghost" onclick="tmReset()">RESET</button>
+      <button class="btn sm ghost" id="tmReset" onclick="tmReset()">RESET</button>
       <button class="btn sm ghost" onclick="closeTimer()">CLOSE</button>
     </div>
   </div>
@@ -475,11 +475,26 @@
     </div>
 
     <hr class="thin">
-    <div class="kicker">New tasks</div>
+    <div class="kicker">Timers</div>
+    <label class="checkline">
+      <input type="checkbox" id="showTimersToggle" onchange="askHideTimers(this)">
+      Show timers on tasks
+    </label>
     <label class="checkline">
       <input type="checkbox" id="autoTimerToggle" onchange="setAutoTimer(this.checked)">
       Start a stopwatch automatically
     </label>
+    <div class="warnbox hidden" id="hideTimersWarn">
+      <p class="small">Hiding timers removes every saved timer from both lists and from the
+        synced data — not just the buttons. This cannot be undone.</p>
+      <div class="btnrow">
+        <button class="btn sm" onclick="confirmHideTimers()">HIDE &amp; DELETE TIMERS</button>
+        <button class="btn sm ghost" onclick="cancelHideTimers()">CANCEL</button>
+      </div>
+    </div>
+
+    <hr class="thin">
+    <div class="kicker">Lists</div>
     <label class="checkline">
       <input type="checkbox" id="doneBottomToggle" onchange="setDoneBottom(this.checked)">
       Keep finished tasks at the bottom
@@ -509,6 +524,7 @@
 const LS_CACHE = "bt_cache_v1";
 const LS_TAB   = "bt_tab_v1";
 const LS_SOUND = "bt_sound_v1";
+const LS_TIMERS = "bt_timers_v1";      // "0" = timers hidden and stripped from tasks
 const LS_NEWMODE = "bt_newmode_v1";      // "up" (stopwatch) | "off" (no timer)
 const LS_DONEBOTTOM = "bt_donebottom_v1"; // "1" = finished tasks sink
 const LS_LASTCUSTOM = "bt_lastcustom_v1"; // milliseconds
@@ -533,21 +549,25 @@ function uid() { __seq++; return Date.now().toString(36) + "_" + __seq.toString(
 function normTask(t) {
   if (!t || typeof t !== "object") return null;
   const rev = Number.isFinite(+t.rev) ? +t.rev : 0;
-  const mode = t.mode === "down" ? "down" : (t.mode === "off" ? "off" : "up");
-  return {
+  const timer = t.mode === "up" || t.mode === "down";
+  const mode = t.mode === "down" ? "down" : "up";
+  const out = {
     id: (typeof t.id === "string" && t.id) ? t.id : uid(),
     text: String(t.text == null ? "" : t.text).slice(0, 300),
-    done: !!t.done,
-    ms: mode === "off" ? 0 : (Number.isFinite(+t.ms) ? Math.max(0, +t.ms) : 0),
-    since: mode === "off" ? null : (t.since && Number.isFinite(+t.since) ? +t.since : null),
-    mode: mode,
-    dur: mode === "down"
-      ? Math.min(24 * 3600 * 1000, Math.max(1000, Number.isFinite(+t.dur) ? +t.dur : 300000))
-      : 0,
-    del: !!t.del,
-    rev: rev,
-    created: Number.isFinite(+t.created) ? +t.created : rev
+    done: !!t.done
   };
+  if (timer) {
+    out.ms = Number.isFinite(+t.ms) ? Math.max(0, +t.ms) : 0;
+    out.since = t.since && Number.isFinite(+t.since) ? +t.since : null;
+    out.mode = mode;
+    out.dur = mode === "down"
+      ? Math.min(24 * 3600 * 1000, Math.max(1000, Number.isFinite(+t.dur) ? +t.dur : 300000))
+      : 0;
+  }
+  out.del = !!t.del;
+  out.rev = rev;
+  out.created = Number.isFinite(+t.created) ? +t.created : rev;
+  return out;
 }
 function normList(arr) {
   if (!Array.isArray(arr)) return [];
@@ -575,12 +595,22 @@ function canon(s) {
   const n = normState(s);
   return JSON.stringify({ me: n.me, them: n.them });
 }
+function hasTimer(t) {
+  return !!t && (t.mode === "up" || t.mode === "down");
+}
+function stripTimer(t) {
+  delete t.mode;
+  delete t.ms;
+  delete t.since;
+  delete t.dur;
+  return t;
+}
 function elapsed(t) {
-  if (t.mode === "off") return 0;
-  return t.ms + (t.since ? Math.max(0, Date.now() - t.since) : 0);
+  if (!hasTimer(t)) return 0;
+  return (t.ms || 0) + (t.since ? Math.max(0, Date.now() - t.since) : 0);
 }
 function remain(t) {
-  if (t.mode === "off") return 0;
+  if (!hasTimer(t)) return 0;
   return t.mode === "down" ? Math.max(0, t.dur - elapsed(t)) : elapsed(t);
 }
 function isOver(t) {
@@ -745,6 +775,7 @@ async function unlock(code) {
     try { sessionStorage.setItem(SS_CODE, code); } catch (e) {}
     pendingNewCode = null;
     unlocked = true;
+    if (!timersShownOn()) stripAllTimers();
     ["me", "them"].forEach(l => live(l).filter(isOver).forEach(t => alerted.add(t.id)));
     $("lock").classList.add("hidden");
     $("app").classList.remove("hidden");
@@ -858,8 +889,10 @@ async function pull() {
       catch (e) { throw new Error("stored data can't be decrypted"); }
       const before = canon(state);
       state = mergeState(state, remote);
-      if (canon(state) !== before) { saveCache(); render(); }
-      if (canon(state) !== canon(remote)) await push();
+      if (!timersShownOn()) stripAllTimers();
+      const after = canon(state);
+      if (after !== before) { saveCache(); render(); }
+      if (after !== canon(remote)) await push();
     } else if (countTasks()) {
       await push();
     }
@@ -911,9 +944,11 @@ function renderSub() {
   const items = live(tab);
   const doneN = items.filter(t => t.done).length;
   const totalMs = items.reduce((a, t) => a + elapsed(t), 0);
-  $("sub").textContent = items.length === 0
+  let line = items.length === 0
     ? "No task yet"
-    : items.length + (items.length === 1 ? " task" : " tasks") + " · " + doneN + " done · total " + fmt(totalMs);
+    : items.length + (items.length === 1 ? " task" : " tasks") + " · " + doneN + " done";
+  if (timersShownOn()) line += " · total " + fmt(totalMs);
+  $("sub").textContent = line;
 }
 
 function sortedItems(name) {
@@ -927,6 +962,7 @@ function sortedItems(name) {
 
 function render() {
   const items = sortedItems(tab);
+  updateFootHint();
 
   const app = $("app");
   app.dataset.tab = tab;
@@ -969,30 +1005,37 @@ function render() {
     del.textContent = "✕";
     del.setAttribute("aria-label", "Delete task");
 
-    const time = document.createElement("button");
-    time.className = "time";
-    time.type = "button";
-    time.dataset.act = "time";
-    time.disabled = t.done;
-    if (t.mode === "off") {
-      time.classList.add("off");
-      time.textContent = t.done ? "—" : "+";
-      time.title = t.done ? "Finished" : "No timer — click to add one";
-      time.setAttribute("aria-label", t.done ? "Finished, no timer" : "No timer. Add a timer");
-    } else {
-      time.textContent = fmt(remain(t));
-      time.title = t.done
-        ? "Finished"
-        : (t.mode === "down" ? "Countdown " + fmt(t.dur) + " · click to change" : "Stopwatch · click to set a countdown");
-      time.setAttribute("aria-label", "Timer " + fmt(remain(t)));
+    li.append(check, txt, del);
+
+    if (timersShownOn()) {
+      const time = document.createElement("button");
+      time.className = "time";
+      time.type = "button";
+      time.dataset.act = "time";
+      time.disabled = t.done;
+      if (!hasTimer(t)) {
+        time.classList.add("off");
+        time.textContent = t.done ? "—" : "+";
+        time.title = t.done ? "Finished" : "No timer — click to add one";
+        time.setAttribute("aria-label", t.done ? "Finished, no timer" : "No timer. Add a timer");
+      } else {
+        time.textContent = fmt(remain(t));
+        time.title = t.done
+          ? "Finished"
+          : (t.mode === "down" ? "Countdown " + fmt(t.dur) + " · click to change" : "Stopwatch · click to set a countdown");
+        time.setAttribute("aria-label", "Timer " + fmt(remain(t)));
+      }
+      li.appendChild(time);
     }
 
-    li.append(check, txt, del, time);
     list.appendChild(li);
   });
 
   const doneN = items.filter(t => t.done).length;
   $("empty").classList.toggle("hidden", items.length > 0);
+  $("empty").textContent = timersShownOn() && autoTimerOn()
+    ? "Nothing here. Add a task — its timer starts on its own."
+    : "Nothing here. Add a task.";
   $("pfill").style.width = (items.length ? (doneN / items.length * 100) : 0) + "%";
   $("clearDone").disabled = doneN === 0;
   renderSync();
@@ -1001,6 +1044,53 @@ function render() {
 function afterChange() { saveCache(); render(); queueSync(); }
 
 /* ══════════ ACTIONS ══════════ */
+function timersShownOn() {
+  try { return localStorage.getItem(LS_TIMERS) !== "0"; } catch (e) { return true; }
+}
+function updateFootHint() {
+  const el = $("footHint");
+  if (!el) return;
+  el.innerHTML = timersShownOn()
+    ? 'Click a timer to set a countdown or remove it · <kbd>Enter</kbd> adds'
+    : 'Timers are hidden · <kbd>Enter</kbd> adds · turn them back on in settings';
+}
+function stripAllTimers() {
+  let changed = false;
+  ["me", "them"].forEach(name => {
+    (state[name] || []).forEach(t => {
+      if (hasTimer(t)) { stripTimer(t); bump(t); changed = true; }
+    });
+  });
+  return changed;
+}
+function setTimersShown(on) {
+  try { localStorage.setItem(LS_TIMERS, on ? "1" : "0"); } catch (e) {}
+  $("hideTimersWarn").classList.add("hidden");
+  $("showTimersToggle").checked = on;
+  $("autoTimerToggle").disabled = !on;
+  updateFootHint();
+  render();
+}
+function askHideTimers(input) {
+  if (input.checked) { setTimersShown(true); return; }
+  input.checked = true;                 // wait for confirmation
+  $("hideTimersWarn").classList.remove("hidden");
+}
+function cancelHideTimers() {
+  $("hideTimersWarn").classList.add("hidden");
+  $("showTimersToggle").checked = timersShownOn();
+}
+function confirmHideTimers() {
+  closeTimer();
+  try { localStorage.setItem(LS_TIMERS, "0"); } catch (e) {}
+  stripAllTimers();
+  $("hideTimersWarn").classList.add("hidden");
+  $("showTimersToggle").checked = false;
+  $("autoTimerToggle").disabled = true;
+  updateFootHint();
+  afterChange();
+}
+
 function autoTimerOn() {
   try { return localStorage.getItem(LS_NEWMODE) !== "off"; } catch (e) { return true; }
 }
@@ -1017,23 +1107,27 @@ function setDoneBottom(on) {
 
 function addTask(text) {
   const now = Date.now();
-  const mode = autoTimerOn() ? "up" : "off";
-  state[tab].push(bump({
-    id: uid(), text: text, done: false, ms: 0,
-    since: mode === "off" ? null : now,
-    mode: mode, dur: 0,
-    del: false, created: now
-  }));
+  const t = { id: uid(), text: text, done: false };
+  if (timersShownOn() && autoTimerOn()) {
+    t.ms = 0; t.since = now; t.mode = "up"; t.dur = 0;
+  }
+  t.del = false; t.created = now;
+  state[tab].push(bump(t));
   afterChange();
 }
 function toggleDone(t) {
-  if (t.done) { t.done = false; t.since = t.mode === "off" ? null : Date.now(); }
-  else { t.ms = elapsed(t); t.since = null; t.done = true; }
+  if (t.done) {
+    t.done = false;
+    if (hasTimer(t)) t.since = Date.now();
+  } else {
+    if (hasTimer(t)) { t.ms = elapsed(t); t.since = null; }
+    t.done = true;
+  }
   bump(t);
   afterChange();
 }
 function toggleTimer(t) {
-  if (t.done || t.mode === "off") return;
+  if (t.done || !hasTimer(t)) return;
   if (t.since) { t.ms = elapsed(t); t.since = null; }
   else { t.since = Date.now(); }
   bump(t);
@@ -1162,6 +1256,7 @@ function beep(force) {
 }
 function updateTitle() {
   if (!unlocked) return;
+  if (!timersShownOn()) { document.title = "Billet Todo"; return; }
   const over = live("me").concat(live("them")).filter(isOver);
   document.title = over.length
     ? "⏰ " + over[0].text.slice(0, 28) + " — Billet todo"
@@ -1170,7 +1265,7 @@ function updateTitle() {
 
 /* tick : chronos + comptes à rebours */
 function tick() {
-  if (!unlocked) return;
+  if (!unlocked || !timersShownOn()) return;
   let changed = false, redraw = false;
 
   ["me", "them"].forEach(list => {
@@ -1206,7 +1301,7 @@ setInterval(tick, 1000);
 /* ══════════ FEUILLE TIMER ══════════ */
 const PRESETS = [
   { label: "⏱ Stopwatch", mode: "up" },
-  { label: "✕ No timer", mode: "off" },
+  { label: "✕ No timer", mode: "none" },
   { label: "1 min", sec: 60 },
   { label: "5 min", sec: 300 },
   { label: "10 min", sec: 600 },
@@ -1237,7 +1332,7 @@ function fillCustomInputs(t) {
 }
 
 function openTimer(t) {
-  if (!t || t.done) return;
+  if (!t || t.done || !timersShownOn()) return;
   tmTaskId = t.id;
   fillCustomInputs(t);
   renderTimerSheet();
@@ -1256,12 +1351,12 @@ function renderTimerSheet() {
   const t = tmTask();
   if (!t) return;
   const running = !!t.since;
-  const off = t.mode === "off";
+  const noTimer = !hasTimer(t);
   const down = t.mode === "down";
   const left = fmt(remain(t));
 
   $("tmTitle").textContent = t.text;
-  if (off) {
+  if (noTimer) {
     $("tmNow").textContent = "No timer · pick an option below";
   } else if (down) {
     $("tmNow").textContent = (isOver(t)
@@ -1271,8 +1366,9 @@ function renderTimerSheet() {
   } else {
     $("tmNow").textContent = "Stopwatch · " + left + (running ? " · running" : " · paused");
   }
-  $("tmToggle").textContent = off ? "NO TIMER" : (running ? "PAUSE" : "RESUME");
-  $("tmToggle").disabled = off || isOver(t);
+  $("tmToggle").textContent = noTimer ? "NO TIMER" : (running ? "PAUSE" : "RESUME");
+  $("tmToggle").disabled = noTimer || isOver(t);
+  $("tmReset").disabled = noTimer;
 
   const isCustom = down && !PRESETS.some(p => p.sec && p.sec * 1000 === t.dur);
   if (isCustom) {
@@ -1289,14 +1385,14 @@ function renderTimerSheet() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "pbtn";
-    const on = p.mode === "up" ? (!off && !down)
-      : p.mode === "off" ? off
+    const on = p.mode === "up" ? t.mode === "up"
+      : p.mode === "none" ? noTimer
       : (down && t.dur === p.sec * 1000);
     if (on) b.classList.add("on");
     b.textContent = p.label;
     b.onclick = () => {
       if (p.mode === "up") setStopwatch();
-      else if (p.mode === "off") setNoTimer();
+      else if (p.mode === "none") setNoTimer();
       else setCountdownMs(p.sec * 1000);
     };
     box.appendChild(b);
@@ -1322,9 +1418,8 @@ function setStopwatch() {
   afterChange(); renderTimerSheet(); updateTitle();
 }
 function setNoTimer() {
-  const t = tmTask(); if (!t) return;
-  t.mode = "off"; t.dur = 0;
-  t.ms = 0; t.since = null;
+  const t = tmTask(); if (!t || !timersShownOn()) return;
+  stripTimer(t);
   bump(t); alerted.delete(t.id);
   afterChange(); renderTimerSheet(); updateTitle();
 }
@@ -1345,12 +1440,12 @@ function applyCustomCountdown() {
   $("tmCustomHint").className = "small okmsg";
 }
 function tmPauseToggle() {
-  const t = tmTask(); if (!t || t.mode === "off") return;
+  const t = tmTask(); if (!t || !hasTimer(t)) return;
   toggleTimer(t);
   renderTimerSheet();
 }
 function tmReset() {
-  const t = tmTask(); if (!t) return;
+  const t = tmTask(); if (!t || !hasTimer(t)) return;
   t.ms = 0; t.since = null;
   bump(t);
   alerted.delete(t.id);
@@ -1366,7 +1461,10 @@ function openSettings() {
   $("settingsMsg").className = "small";
   $("rotateWarn").classList.add("hidden");
   $("soundToggle").checked = soundOn();
+  $("showTimersToggle").checked = timersShownOn();
   $("autoTimerToggle").checked = autoTimerOn();
+  $("autoTimerToggle").disabled = !timersShownOn();
+  $("hideTimersWarn").classList.add("hidden");
   $("doneBottomToggle").checked = doneBottomOn();
   pendingNew = null;
   $("settingsModal").classList.remove("hidden");
@@ -1379,6 +1477,7 @@ function openSettings() {
 function closeSettings() {
   $("settingsModal").classList.add("hidden");
   $("rotateWarn").classList.add("hidden");
+  $("hideTimersWarn").classList.add("hidden");
   pendingNew = null;
 }
 function fillNewCode() {

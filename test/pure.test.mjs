@@ -27,26 +27,40 @@ test("inline app script parses", () => {
   assert.doesNotThrow(() => new vm.Script(m[1], { filename: "index.html" }));
 });
 
-test("no-timer tasks keep a valid off mode", () => {
-  const t = ctx.normTask({ id: "a", text: "no timer", mode: "off", dur: 999999 });
-  assert.equal(t.mode, "off");
-  assert.equal(t.dur, 0);
-  assert.equal(t.since, null);
+test("no timer means no timer fields at all", () => {
+  const t = ctx.normTask({
+    id: "a", text: "no timer", mode: "off", dur: 999999,
+    ms: 9000, since: Date.now() - 5000
+  });
+  assert.equal(ctx.hasTimer(t), false);
+  assert.equal("mode" in t, false);
+  assert.equal("ms" in t, false);
+  assert.equal("since" in t, false);
+  assert.equal("dur" in t, false);
   assert.equal(ctx.elapsed(t), 0);
   assert.equal(ctx.remain(t), 0);
   assert.equal(ctx.isOver(t), false);
 });
 
-test("off mode drops stale ms/since from another client", () => {
-  const t = ctx.normTask({ text: "x", mode: "off", ms: 9000, since: Date.now() - 5000 });
-  assert.equal(t.ms, 0);
-  assert.equal(t.since, null);
-  assert.equal(ctx.elapsed(t), 0);
+test("stripTimer removes every timer key", () => {
+  const t = ctx.normTask({ text: "x", mode: "up", ms: 1000, since: Date.now() });
+  assert.equal(ctx.hasTimer(t), true);
+  ctx.stripTimer(t);
+  assert.equal(ctx.hasTimer(t), false);
+  assert.deepEqual(Object.keys(t).sort(), ["created", "del", "done", "id", "rev", "text"]);
 });
 
-test("unknown / missing mode falls back to stopwatch", () => {
-  assert.equal(ctx.normTask({ text: "x" }).mode, "up");
-  assert.equal(ctx.normTask({ text: "x", mode: "bogus" }).mode, "up");
+test("unknown / missing mode is treated as no timer", () => {
+  assert.equal(ctx.hasTimer(ctx.normTask({ text: "x" })), false);
+  assert.equal(ctx.hasTimer(ctx.normTask({ text: "x", mode: "bogus" })), false);
+});
+
+test("stopwatch keeps its timer fields", () => {
+  const t = ctx.normTask({ text: "x", mode: "up", ms: 1500 });
+  assert.equal(t.mode, "up");
+  assert.equal(t.ms, 1500);
+  assert.equal(t.dur, 0);
+  assert.equal(ctx.hasTimer(t), true);
 });
 
 test("countdown duration is clamped to 1s..24h", () => {

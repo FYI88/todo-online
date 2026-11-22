@@ -12,7 +12,7 @@ QCM «Billet de Tanger». Hosted on Vercel, gated by a secret code, **end-to-end
 2. Second device: same URL + same code = same lists.
 3. Timer pill on each task opens a sheet:
    - `⏱ Stopwatch` — counts up, `●` blinks while running;
-   - `✕ No timer` — removes the timer entirely (the pill becomes a dashed `+`);
+   - `✕ No timer` — strips the timer keys from that task's synced data (the pill becomes a dashed `+`);
    - presets `1 / 5 / 10 / 25 / 45 / 60 min`, or any custom `mm` + `ss` (1 second – 24 hours);
    - `PAUSE` / `RESUME` / `RESET`; the last custom duration is remembered.
 4. A countdown that reaches 00:00 freezes, turns red, pulses, beeps (WebAudio, 880 Hz ×3)
@@ -20,6 +20,10 @@ QCM «Billet de Tanger». Hosted on Vercel, gated by a secret code, **end-to-end
 5. `SETTINGS` — the gear in the tab row, or the footer link — holds:
    - **Change access code**;
    - a **sound test** button next to the beep toggle;
+   - **Show timers on tasks** — when off, no timer pill is rendered, the timer sheet will
+     not open, the 1-second timer loop stops, and **every timer key is deleted from both
+     lists** (after a confirmation). This is destructive, not a visual hide; it is stored
+     per device, while the deletion syncs to every device;
    - **Start a stopwatch automatically** for new tasks (off = new tasks start with no timer);
    - **Keep finished tasks at the bottom**;
    - `LOCK NOW` for this device.
@@ -80,12 +84,15 @@ which makes concurrent writes safe-ish: both devices merge by per-task revision 
 
 ## Sync model
 
-- Task: `{ id, text, done, ms, since, mode, dur, del, rev, created }`.
+- Task: `{ id, text, done, del, rev, created }` — timer keys are **absent** for a task with
+  no timer. A timer adds `mode`, `ms`, `since`, `dur`.
 - `mode: "up"` = stopwatch (`ms` banked + `since` if running); `mode: "down"` = countdown of
-  `dur`, freezing at `ms = dur, since = null` when it hits zero; `mode: "off"` = no timer
-  (`ms = 0`, `since = null`). The sheet can move a task between all three.
+  `dur`, freezing at `ms = dur, since = null` when it hits zero. There is no `"off"` value:
+  the sheet's `No timer` deletes the keys, and the global show/hide does the same for both
+  lists. Legacy `mode: "off"` is migrated on read.
 - Per-task `rev` wins on merge; `del: true` is a tombstone so deletions never come back.
-- Poll every 5s while visible, plus a push ~700ms after each local change.
+- Poll every 5s while visible, plus a push ~700ms after each local change. While timers are
+  hidden, every pull re-strips any timer keys another device may have written.
 
 ## Tests
 
