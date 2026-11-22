@@ -220,6 +220,36 @@ async function main() {
   check("settings reflect stored prefs",
     prefs.auto === false && prefs.show === true && prefs.bottom === false, JSON.stringify(prefs));
 
+  const names = await evaluate(`(() => {
+    document.getElementById("nameMeField").value = "Alex";
+    document.getElementById("nameThemField").value = "Sam";
+    saveListNames();
+    return { names: state.names, title: document.getElementById("title").textContent };
+  })()`);
+  check("list names can be changed", names.names.me === "Alex" && names.names.them === "Sam", JSON.stringify(names));
+  check("active list title uses its custom name", names.title === "Alex", names.title);
+
+  const edit = await evaluate(`(() => {
+    const t = state.me.find(x => x.text === "Smoke no timer");
+    const li = [...document.querySelectorAll("#list .task")].find(x => x.dataset.id === t.id);
+    li.querySelector(".txt").click();
+    const input = li.querySelector(".task-edit");
+    input.value = "Smoke edited";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    return { text: t.text, inputGone: !document.querySelector("#list .task-edit") };
+  })()`);
+  check("task text edits with Enter", edit.text === "Smoke edited" && edit.inputGone, JSON.stringify(edit));
+
+  const ordering = await evaluate(`(() => {
+    addTask("Smoke order target");
+    const before = live("me").map(x => x.id);
+    const t = state.me.find(x => x.text === "Smoke edited");
+    moveTask(t, 1);
+    const after = live("me").map(x => x.id);
+    return { changed: before.join() !== after.join(), order: t.order };
+  })()`);
+  check("tasks can be reordered", ordering.changed && Number.isFinite(ordering.order), JSON.stringify(ordering));
+
   const hidden = await evaluate(`(() => {
     confirmHideTimers();
     const all = [...state.me, ...state.them];
