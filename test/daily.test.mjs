@@ -53,6 +53,18 @@ test("daily repeat is carried even after completion", () => {
   const s=state(); s.me[1].repeat="daily"; D.rollover(s,time("2026-11-21"));
   const repeated=s.me.find(t=>t.repeat==="daily"); assert.ok(repeated); assert.equal(repeated.done,false);
 });
+test("deleting a recurring task stops its future copies", () => {
+  const s=state(); s.me[1].repeat="daily"; s.me[1].del=true;
+  D.rollover(s,time("2026-11-21"));
+  assert.equal(s.me.some(t=>t.repeat==="daily"),false);
+});
+test("archive preserves recurring completion and subtask results", () => {
+  const s=state(); s.me[0].repeat="daily"; s.me[0].done=true;
+  D.rollover(s,time("2026-11-21"));
+  const old=s.history["2026-11-20"].me[0];
+  assert.equal(old.done,true); assert.equal(old.subs[0].done,true);
+  assert.equal(s.me[0].done,false); assert.equal(s.me[0].subs[0].done,false);
+});
 test("reversed points survive a stale ledger merge", () => {
   const a=state(); D.record(a,1); const b=JSON.parse(JSON.stringify(a));
   a.me[1].del=true; D.record(a,2);

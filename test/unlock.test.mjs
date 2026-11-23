@@ -11,7 +11,7 @@ function unlockHarness({ cached = null, responses = [null] } = {}) {
     deriveKeys: async code => ({ code, room: "room", key: "key" }),
     readCache: () => cached, fetchBlob: async () => responses[Math.min(reads++, responses.length - 1)],
     decryptState: async (key, blob) => JSON.parse(blob), normState: s => ({ me: [], them: [], ...s }),
-    mergeState: (a, b) => b, pendingNewCode: null, state: { me: [], them: [] },
+    mergeState: (a, b) => b, pendingNewCode: null, databaseRecovery: false, state: { me: [], them: [] },
     sessionStorage: { setItem() {} }, SS_CODE: "code", timersShownOn: () => true,
     live: () => [], isOver: () => false, alerted: new Set(),
     $: () => ({ classList: { add() {}, remove() {} }, focus() {} }),

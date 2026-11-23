@@ -1,13 +1,17 @@
 /* Shared, framework-free daily journal model. No network or DOM access. */
 (function (root) {
+  const dateFormatters = new Map();
   const clone = value => JSON.parse(JSON.stringify(value));
   const validDay = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !isNaN(Date.parse(value));
   function timezone(value) {
+    if (dateFormatters.has(value)) return value;
     try { new Intl.DateTimeFormat("en", { timeZone: value || "UTC" }).format(); return value || "UTC"; }
     catch { return "UTC"; }
   }
   function dayAt(now, zone) {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: timezone(zone), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(now));
+    zone = timezone(zone);
+    if (!dateFormatters.has(zone)) dateFormatters.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }));
+    const parts = dateFormatters.get(zone).formatToParts(new Date(now));
     const get = type => parts.find(p => p.type === type).value;
     return `${get("year")}-${get("month")}-${get("day")}`;
   }
@@ -71,7 +75,7 @@
     return totals;
   }
   function carry(tasks, source, target) {
-    return (tasks || []).filter(t => (t.repeat === "daily" || (!t.done && !t.del))).map(t => {
+    return (tasks || []).filter(t => !t.del && (t.repeat === "daily" || !t.done)).map(t => {
       const origin = t.origin || t.id;
       const next = { ...clone(t), id: "carry:" + origin + ":" + target, origin, carriedFrom: { day: source, id: t.id }, done: false, del: false };
       next.subs = (t.repeat === "daily" ? (t.subs || []) : (t.subs || []).filter(sub => !sub.done)).map(sub => ({ ...sub, done: false }));
@@ -103,7 +107,6 @@
         const copy = clone(t);
         if (copy.since) { copy.ms = (copy.ms || 0) + Math.max(0, boundary - copy.since); copy.since = null; }
         if (copy.mode === "down") copy.ms = Math.min(copy.ms || 0, copy.dur);
-        if (copy.repeat === "daily") { copy.done = false; copy.subs = (copy.subs || []).map(sub => ({ ...sub, done: false })); }
         return copy;
       });
       s.history[oldDay] = { me: freeze(s.me), them: freeze(s.them), names: clone(s.names), timezone: s.timezone, frozenAt: now };

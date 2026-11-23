@@ -721,6 +721,8 @@ let session = null;            // { code, room, key }
 let unlocked = false;
 let busy = false, syncErr = "", lastSync = 0, pushT = null;
 let pendingNewCode = null;
+const roomVersions = new Map();
+let databaseRecovery = false;
 
 /* ══════════ PUR (aucun DOM) ══════════ */
 /*__PURE_START__*/
@@ -904,8 +906,16 @@ function readCache(room) {
 async function fetchBlob(room) {
   const r = await fetch("/api/state?room=" + encodeURIComponent(room), { cache: "no-store" });
   if (r.status === 503) { const e = new Error("no-store"); e.code = "NOSTORE"; throw e; }
-  if (!r.ok) throw new Error("server " + r.status);
+  if (!r.ok) {
+    let detail = "server " + r.status;
+    try { const body = await r.json(); if (body && body.error) detail = body.error; } catch (e) {}
+    const error = new Error(detail); error.code = detail; throw error;
+  }
   const d = await r.json();
+  if (d.backend === "supabase") {
+    roomVersions.set(room, d.revision);
+    databaseRecovery = !!d.recoveryRequired;
+  }
   return d && typeof d.blob === "string" ? d.blob : null;
 }
 /* Retry missing rooms before offering creation: storage listings can lag writes. */
@@ -922,10 +932,15 @@ async function pushBlob(room, blob) {
   const r = await fetch("/api/state", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ room: room, blob: blob })
+    body: JSON.stringify({ room: room, blob: blob, revision: roomVersions.get(room) })
   });
   if (r.status === 503) { const e = new Error("no-store"); e.code = "NOSTORE"; throw e; }
-  if (!r.ok) throw new Error("server " + r.status);
+  if (!r.ok) {
+    const error = new Error(r.status === 409 ? "Another device saved first. Retrying sync." : "server " + r.status);
+    error.code = r.status === 409 ? "CONFLICT" : "SERVER"; throw error;
+  }
+  const result = await r.json();
+  if (Number.isSafeInteger(result.revision)) roomVersions.set(room, result.revision);
 }
 
 /* ══════════ VERROU / SESSION ══════════ */
@@ -966,7 +981,9 @@ async function unlock(code) {
       state = normState(await decryptState(s.key, cachedBlob));
       lockMsg("Opened from this device's encrypted cache — checking sync.", "");
     } else if (netErr && netErr.code !== "NOSTORE") {
-      lockMsg("Can't reach the server. Check your connection and try again.", "errmsg");
+      lockMsg(netErr.code === "storage-blocked"
+        ? "Your saved list exists, but Vercel storage is blocked. Open Vercel → Storage → Blob to unblock it."
+        : "Can't reach the server: " + (netErr.message || "try again"), "errmsg");
       return;
     } else if (netErr && netErr.code === "NOSTORE") {
       // stockage pas encore branché : on continue en local
@@ -974,12 +991,14 @@ async function unlock(code) {
       lockMsg("Storage not connected on the server — working locally for now.", "");
     } else if (!cachedBlob && pendingNewCode !== code) {
       pendingNewCode = code;
-      lockMsg("No saved list found after several checks. Check your code, or press UNLOCK again to create a new list.", "");
+      lockMsg(databaseRecovery
+        ? "Not yet recovered into the new database. Use the original browser's cache or import an encrypted backup. Press UNLOCK again only to open an empty recovery workspace."
+        : "No saved list found after several checks. Check your code, or press UNLOCK again to create a new list.", "");
       return;
     } else {
       state = normState({});
       // Persist even an empty list so the same code works on a second device.
-      await pushBlob(s.room, await encryptState(s.key, state));
+      if (!databaseRecovery) await pushBlob(s.room, await encryptState(s.key, state));
     }
 
     session = s;
@@ -1108,13 +1127,16 @@ async function pull() {
       const after = canon(state);
       if (after !== before) { saveCache(); render(); }
       if (after !== canon(remote)) await push();
-    } else if (state.day || countTasks()) {
+    } else if ((!databaseRecovery && state.day) || countTasks()) {
       await push();
     }
     syncErr = ""; lastSync = Date.now();
   } catch (e) {
+    if (e && e.code === "CONFLICT") queueSync();
     syncErr = (e && e.code === "NOSTORE")
       ? "Storage not connected — add Upstash Redis in Vercel → Storage, then redeploy"
+      : (e && e.code === "storage-blocked")
+        ? "Saved list found, but Vercel Blob storage is blocked — unblock the Blob store in Vercel"
       : ("Sync error — " + (e && e.message ? e.message : "offline"));
   } finally {
     busy = false;
@@ -1156,9 +1178,7 @@ function ensureDay() {
   if (!state.timezone) state.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const today = Daily.dayAt(Date.now(), state.timezone);
   if (!state.day) state.day = today;
-  if (!state.dayMigrated && state.day === today && countTasks()) {
-    state.day = Daily.shift(today, -1); state.dayMigrated = true;
-  }
+  // Never automatically backdate a user's tasks when they log in.
 }
 function showDay(date) {
   viewedDay = date === state.day ? "" : date;
@@ -1170,7 +1190,7 @@ function saveZone() {
   try { new Intl.DateTimeFormat("en", { timeZone:value }).format(); }
   catch { $("zoneMsg").textContent = "Use a valid timezone, for example Africa/Casablanca."; return; }
   state.timezone = value; state.zoneRev = Math.max(Date.now(), (state.zoneRev || 0) + 1);
-  ensureDay(); renewDay(); afterChange();
+  renewDay(); afterChange();
   $("zoneMsg").textContent = "Shared timezone saved. Historical dates stay unchanged.";
 }
 function pruneHistory() {
@@ -2123,6 +2143,9 @@ async function doRotate() {
   try {
     const next = await deriveKeys(nextCode);
     if (next.room === session.room) throw new Error("same room");
+
+    // Establish the destination revision; never overwrite someone else's room.
+    if (await fetchBlob(next.room)) throw new Error("a list already uses that code");
 
     const blob = await encryptState(next.key, state);
     await pushBlob(next.room, blob);
