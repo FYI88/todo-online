@@ -19,6 +19,7 @@ function between(src, start, end) {
 
 const pure = between(html, "/*__PURE_START__*/", "/*__PURE_END__*/");
 const ctx = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(root, "daily.js"), "utf8"), ctx);
 vm.runInContext(pure, ctx, { filename: "pure-block.js" });
 
 test("inline app script parses", () => {

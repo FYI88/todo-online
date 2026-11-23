@@ -108,6 +108,31 @@ which makes concurrent writes safe-ish: both devices merge by per-task revision 
 - Poll every 5s while visible, plus a push ~700ms after each local change. While timers are
   hidden, every pull re-strips any timer keys another device may have written.
 
+## Daily journal and competition
+
+- The shared timezone defaults to the first device's timezone and is editable in Settings.
+- On opening the app or crossing midnight while open, yesterday is archived read-only.
+  Incomplete tasks are copied into Today with deterministic IDs and a `carriedFrom` link;
+  only unfinished subtasks carry forward, and timers reset paused. Running archived timers
+  stop at midnight, including daylight-saving transitions.
+- Today / Yesterday / date picker open saved days. Missed days get empty markers (up to
+  90), while actual saved history is never silently removed.
+- Each completed task or subtask earns one point, including completion cascades. Reopening
+  or deleting reverses that item's credit. Archived records remain read-only. Existing
+  completions get credited to the day this version is first opened; earlier dates cannot
+  be reconstructed reliably from legacy data.
+- Stats compares both sides over 7/30 days with grouped bars or cumulative lines, today's
+  winner/tie, Monday-based weekly standings, and all-time totals. Renaming a side does not
+  reassign its points.
+- Export the current encrypted history before explicitly pruning snapshots older than
+  90 days. A sync watermark prevents pruned snapshots from returning; the points ledger
+  is retained. Export confirmation means download initiated, not proof you saved the file.
+- Offline rollover is provisional. Two devices use the same carried-task IDs and converge
+  on the earliest frozen snapshot. Strict globally-first immutable snapshots would require
+  transactional server storage; the existing Blob API cannot promise that offline.
+- Journal ciphertext is capped at 3 MB by the API. Retaining unlimited points/history can
+  eventually reach that cap; no data is auto-deleted to conceal it.
+
 ## Tests
 
 ```bash

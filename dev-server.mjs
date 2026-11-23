@@ -59,6 +59,7 @@ const app = http.createServer(async (req, res) => {
     res.setHeader("content-type",
       ext === ".html" ? "text/html; charset=utf-8" :
       ext === ".json" ? "application/json; charset=utf-8" :
+      ext === ".js" ? "text/javascript; charset=utf-8" :
       "text/plain; charset=utf-8");
     fs.createReadStream(full).pipe(res);
   } catch (e) {

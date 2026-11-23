@@ -156,6 +156,16 @@
   .task-edit { flex:1; min-width:0; border:2px solid var(--accent); border-radius:8px; background:#fffdf7; color:var(--ink); font:inherit; padding:5px 7px; }
   .task-edit:focus { outline:none; box-shadow:0 0 0 2px var(--saffron); }
   .task-tools { display:flex; align-items:center; gap:3px; flex:none; }
+  .daynav { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:16px 0 8px; padding-top:12px; border-top:2px dashed rgba(43,36,28,.25); }
+  .daynav input { min-width:0; max-width:145px; border:1.5px solid var(--ink); padding:5px; border-radius:6px; background:var(--card); color:var(--ink); font:inherit; font-size:.75rem; }
+  #labelMe, #labelThem { overflow-wrap:anywhere; min-width:0; }
+  .point-badge { font-size:.65rem; color:var(--ok-fg); margin-left:5px; }
+  .history-task { padding:12px 0; border-bottom:1px dashed var(--muted-fg); overflow-wrap:anywhere; }
+  .history-task ul { padding:6px 0 0 20px; }
+  #pointsChart { overflow-x:auto; margin-top:16px; }
+  #pointsChart svg { display:block; min-width:420px; width:100%; height:auto; }
+  #scoreSummary { margin-top:14px; line-height:1.8; }
+  :focus-visible { outline:3px solid var(--saffron); outline-offset:3px; }
   .task-wrap { display:flex; flex-direction:column; min-width:0; }
   .subtasks { list-style:none; margin:0 0 0 40px; padding:3px 0 6px 13px; border-left:2px dashed rgba(43,36,28,.3); display:flex; flex-direction:column; gap:5px; }
   .subtask { display:flex; align-items:center; gap:8px; font-size:.82rem; line-height:1.3; animation:pop .18s ease; }
@@ -457,10 +467,10 @@
 
     <div class="tabs" role="tablist" aria-label="Choose list">
       <button class="tabbtn active" id="tabMe" role="tab" aria-selected="true" onclick="setTab('me')">
-        <span class="dot me"></span> ME <span class="ct" id="ctMe">0</span>
+        <span class="dot me"></span> <span id="labelMe">ME</span> <span class="ct" id="ctMe">0</span>
       </button>
       <button class="tabbtn" id="tabThem" role="tab" aria-selected="false" onclick="setTab('them')">
-        <span class="dot them"></span> HIM/HER <span class="ct" id="ctThem">0</span>
+        <span class="dot them"></span> <span id="labelThem">HIM/HER</span> <span class="ct" id="ctThem">0</span>
       </button>
       <button class="tabbtn gear" id="gearBtn" onclick="openSettings()"
               aria-label="Settings" title="Settings"
@@ -473,6 +483,25 @@
       </button>
     </div>
 
+    <div class="daynav">
+      <button class="linkbtn" onclick="showDay('')">Today</button>
+      <button class="linkbtn" onclick="showDay(Daily.shift(state.day,-1))">Yesterday</button>
+      <input id="historyDate" type="date" aria-label="View saved day" onchange="showDay(this.value)">
+      <button class="linkbtn" id="statsBtn" onclick="toggleStats()">Stats</button>
+    </div>
+    <p class="small" id="dayCaption"></p>
+    <p class="small hidden" id="historyWarning" role="status">History is over 90 days. Export and review old days in Settings; nothing is deleted automatically.</p>
+    <div id="historyView" class="hidden"></div>
+    <section id="statsView" class="hidden" aria-label="Points and competition">
+      <div class="presets">
+        <button class="pbtn" onclick="statsRange=7;renderJournal()">7 days</button>
+        <button class="pbtn" onclick="statsRange=30;renderJournal()">30 days</button>
+        <button class="pbtn" onclick="statsLine=!statsLine;renderJournal()">Bars / cumulative</button>
+      </div>
+      <div id="scoreSummary" class="small"></div>
+      <div id="pointsChart"></div>
+    </section>
+    <div id="todayView">
     <hr class="rule">
 
     <form class="addrow" id="addForm" autocomplete="off">
@@ -500,6 +529,7 @@
       <button class="linkbtn" id="clearDone" disabled>Clear done</button>
     </div>
 
+    </div>
     <div class="syncbar">
       <span class="sdot" id="sdot"></span>
       <span id="syncTxt">Starting…</span>
@@ -631,11 +661,21 @@
         <div class="settings-actions"><button class="btn sm danger" onclick="lockNow()">LOCK THIS DEVICE</button></div>
       </section>
       <section class="settings-section">
+        <div class="kicker">Daily journal</div>
+        <label class="small" for="sharedZone">Shared midnight timezone</label>
+        <input class="codefield" id="sharedZone" placeholder="Africa/Casablanca" aria-describedby="zoneMsg">
+        <div class="settings-actions"><button class="btn sm ghost" onclick="saveZone()">SAVE TIMEZONE</button></div>
+        <p class="small" id="zoneMsg">Changes affect future renewals, never saved dates.</p>
+        <p class="small" id="retentionMsg"></p>
+        <div class="settings-actions"><button class="btn sm ghost" onclick="exportBackup()">EXPORT HISTORY</button>
+          <button class="btn sm danger" onclick="pruneHistory()">PRUNE EXPORTED OLD DAYS</button></div>
+      </section>
+      <section class="settings-section">
         <div class="kicker">Backup</div>
         <p class="small" style="margin-top:8px">Export an encrypted copy. It is only useful with this access code.</p>
         <div class="settings-actions">
           <button class="btn sm ghost" onclick="exportBackup()">EXPORT ENCRYPTED BACKUP</button>
-          <button class="btn sm ghost" onclick="$(\"importBackupField\").click()">IMPORT BACKUP</button>
+          <button class="btn sm ghost" onclick="$('importBackupField').click()">IMPORT BACKUP</button>
           <input id="importBackupField" type="file" accept="application/json,.json" hidden onchange="importBackup(this.files[0])">
         </div>
         <p class="small" id="backupMsg" style="margin-top:8px"></p>
@@ -651,6 +691,7 @@
   <button type="button" onclick="undoDelete()">UNDO</button>
 </div>
 
+<script src="/daily.js"></script>
 <script>
 /* ══════════════════════════════════════════════════════════════
    Modèle : { me:[task], them:[task], names:{ me, them }, namesRev }
@@ -716,6 +757,8 @@ function normTask(t) {
   out.del = !!t.del;
   out.rev = rev;
   out.created = Number.isFinite(+t.created) ? +t.created : rev;
+  if (typeof t.origin === "string") out.origin = t.origin;
+  if (t.carriedFrom && typeof t.carriedFrom.day === "string" && typeof t.carriedFrom.id === "string") out.carriedFrom = { day: t.carriedFrom.day, id: t.carriedFrom.id };
   return out;
 }
 function normList(arr) {
@@ -730,7 +773,8 @@ function normState(s) {
   return {
     me: normList(s && s.me), them: normList(s && s.them),
     names: { me: clean(names.me) || "Me", them: clean(names.them) || "Him / Her" },
-    namesRev: s && Number.isFinite(+s.namesRev) ? Math.max(0, +s.namesRev) : 0
+    namesRev: s && Number.isFinite(+s.namesRev) ? Math.max(0, +s.namesRev) : 0,
+    ...Daily.normalize(s || {})
   };
 }
 function mergeLists(a, b) {
@@ -744,15 +788,15 @@ function mergeLists(a, b) {
 }
 function mergeState(a, b) {
   const A = normState(a), B = normState(b);
-  const newer = B.namesRev > A.namesRev ? B : A;
+  const newer = B.namesRev > A.namesRev || (B.namesRev === A.namesRev && !a?.names && b?.names) ? B : A;
   return {
-    me: mergeLists(A.me, B.me), them: mergeLists(A.them, B.them),
+    ...Daily.merge(A, B, mergeLists),
     names: newer.names, namesRev: newer.namesRev
   };
 }
 function canon(s) {
   const n = normState(s);
-  return JSON.stringify({ me: n.me, them: n.them, names: n.names, namesRev: n.namesRev });
+  return JSON.stringify(n);
 }
 function hasTimer(t) {
   return !!t && (t.mode === "up" || t.mode === "down");
@@ -937,6 +981,7 @@ async function unlock(code) {
     try { sessionStorage.setItem(SS_CODE, code); } catch (e) {}
     pendingNewCode = null;
     unlocked = true;
+    renewDay();
     if (!timersShownOn()) stripAllTimers();
     ["me", "them"].forEach(l => live(l).filter(isOver).forEach(t => alerted.add(t.id)));
     $("lock").classList.add("hidden");
@@ -956,6 +1001,7 @@ function lockNow() {
   closeTimer();
   closeSettings();
   hideToast();
+  viewedDay = ""; statsOpen = false; exportedHistory = "";
   session = null;
   unlocked = false;
   try { sessionStorage.removeItem(SS_CODE); } catch (e) {}
@@ -1051,11 +1097,12 @@ async function pull() {
       catch (e) { throw new Error("stored data can't be decrypted"); }
       const before = canon(state);
       state = mergeState(state, remote);
+      renewDay();
       if (!timersShownOn()) stripAllTimers();
       const after = canon(state);
       if (after !== before) { saveCache(); render(); }
       if (after !== canon(remote)) await push();
-    } else if (countTasks()) {
+    } else if (state.day || countTasks()) {
       await push();
     }
     syncErr = ""; lastSync = Date.now();
@@ -1095,6 +1142,85 @@ setInterval(() => { if (unlocked && lastSync) renderSync(); }, 5000);
 /* ══════════ RENDU ══════════ */
 const live = name => (state[name] || []).filter(t => !t.del);
 const countTasks = () => live("me").length + live("them").length;
+let viewedDay = "", statsOpen = false, statsRange = 7, statsLine = false, exportedHistory = "";
+function renewDay() {
+  return Daily.rollover(state, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+function showDay(date) {
+  viewedDay = date === state.day ? "" : date;
+  statsOpen = false; render();
+}
+function toggleStats() { statsOpen = !statsOpen; viewedDay = ""; render(); }
+function saveZone() {
+  const value = $("sharedZone").value.trim();
+  try { new Intl.DateTimeFormat("en", { timeZone:value }).format(); }
+  catch { $("zoneMsg").textContent = "Use a valid timezone, for example Africa/Casablanca."; return; }
+  state.timezone = value; state.zoneRev = Math.max(Date.now(), (state.zoneRev || 0) + 1);
+  afterChange(); $("zoneMsg").textContent = "Shared timezone saved. Historical dates stay unchanged.";
+}
+function pruneHistory() {
+  if (!exportedHistory || exportedHistory !== JSON.stringify(state.history)) {
+    $("retentionMsg").textContent = "Export the current history first. Nothing has been deleted."; return;
+  }
+  if (!confirm("Remove exported snapshots older than 90 days? Points totals remain saved.")) return;
+  const cutoff = Daily.shift(state.day, -90);
+  for (const date of Object.keys(state.history || {})) if (date < cutoff) delete state.history[date];
+  state.prunedBefore = cutoff; exportedHistory = ""; afterChange();
+  $("retentionMsg").textContent = "Old exported snapshots pruned. All-time points kept.";
+}
+function renderJournal() {
+  const today = state.day || "";
+  $("historyDate").max = today;
+  $("historyDate").value = viewedDay || today;
+  $("todayView").classList.toggle("hidden", !!viewedDay || statsOpen);
+  $("historyView").classList.toggle("hidden", !viewedDay || statsOpen);
+  $("statsView").classList.toggle("hidden", !statsOpen);
+  $("dayCaption").textContent = (viewedDay || today) + " · " + (state.timezone || "UTC") + (viewedDay ? " · read-only snapshot" : "");
+  $("historyWarning").classList.toggle("hidden", !today || !Object.keys(state.history || {}).some(d => d < Daily.shift(today,-90)));
+  const currentPoints = Daily.points(state, viewedDay || today, viewedDay || today);
+  $("sub").setAttribute("data-points", currentPoints[tab]);
+  if (viewedDay) {
+    const host = $("historyView"); host.replaceChildren();
+    const snap = state.history?.[viewedDay];
+    const title = document.createElement("p"); title.className = "small";
+    title.textContent = snap ? `${snap.names[tab]} · ${currentPoints[tab]} points` : "No snapshot saved for this date.";
+    host.appendChild(title);
+    for (const task of snap?.[tab] || []) {
+      const row = document.createElement("div"); row.className = "history-task";
+      const text = document.createElement("span"); text.textContent = (task.done ? "✓ " : "○ ") + task.text; row.appendChild(text);
+      if (task.subs?.length) {
+        const ul = document.createElement("ul");
+        for (const sub of task.subs) { const li = document.createElement("li"); li.textContent = (sub.done ? "✓ " : "○ ") + sub.text; ul.appendChild(li); }
+        row.appendChild(ul);
+      }
+      host.appendChild(row);
+    }
+  }
+  if (!statsOpen || !today) return;
+  const winner = scores => scores.me === scores.them ? "Tie" : state.names[scores.me > scores.them ? "me" : "them"];
+  const start = Daily.shift(today, 1-statsRange), range = Daily.points(state, start, today);
+  const week = Daily.points(state, Daily.monday(today), today), all = Daily.points(state);
+  $("scoreSummary").textContent = `Today: ${winner(currentPoints)} · This week: ${winner(week)} (${week.me} / ${week.them}) · ${statsRange} days: ${winner(range)} (${range.me} / ${range.them}) · All-time: ${all.me} / ${all.them}`;
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 560 220"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Points: ${state.names.me} ${range.me}, ${state.names.them} ${range.them} over ${statsRange} days`);
+  const days = Array.from({ length:statsRange }, (_, i) => Daily.shift(start,i));
+  let totals = { me:0, them:0 };
+  const values = days.map(date => {
+    const score = Daily.points(state,date,date);
+    if (statsLine) { totals = { me:totals.me+score.me, them:totals.them+score.them }; return { ...totals }; }
+    return score;
+  });
+  const max = Math.max(1,...values.flatMap(v=>[v.me,v.them]));
+  const node = (tag, attrs) => { const el = document.createElementNS(ns,tag); for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,v); svg.appendChild(el); return el; };
+  node("path", { d:"M30 15V185H545", fill:"none", stroke:"#6f6555" });
+  for (const [side,color] of [["me","#17838b"],["them","#e0a73e"]]) {
+    if (statsLine) node("polyline", { points:values.map((v,i)=>`${38+i*500/Math.max(1,statsRange-1)},${185-v[side]/max*150}`).join(" "), fill:"none", stroke:color, "stroke-width":3 });
+    else values.forEach((v,i)=>node("rect", { x:34+i*510/statsRange+(side==="them"?220/statsRange:0), y:185-v[side]/max*150, width:200/statsRange, height:v[side]/max*150, fill:color }));
+  }
+  const legend = node("text", { x:30,y:210,fill:"#2b241c","font-size":11 }); legend.textContent = `${state.names.me} (teal) · ${state.names.them} (saffron) · ${start} — ${today}`;
+  $("pointsChart").replaceChildren(svg);
+}
 
 function setTab(which) {
   tab = which;
@@ -1213,7 +1339,7 @@ function renderSub() {
     ? "No task yet"
     : items.length + (items.length === 1 ? " task" : " tasks") + " · " + doneN + " done";
   if (timersShownOn()) line += " · total " + fmt(totalMs);
-  $("sub").textContent = line;
+  $("sub").textContent = line + " · " + Daily.points(state,state.day,state.day)[tab] + " points";
 }
 
 function sortedItems(name) {
@@ -1238,6 +1364,9 @@ const pendingSubText = new Map();
 function render() {
   const items = sortedItems(tab);
   updateFootHint();
+  $("labelMe").textContent = state.names.me;
+  $("labelThem").textContent = state.names.them;
+  renderJournal();
 
   const app = $("app");
   app.dataset.tab = tab;
@@ -1276,6 +1405,10 @@ function render() {
     const txt = document.createElement("span");
     txt.className = "txt editable";
     txt.textContent = t.text;
+    if (t.done) {
+      const badge = document.createElement("span"); badge.className = "point-badge"; badge.textContent = "+1";
+      txt.appendChild(badge);
+    }
     txt.title = "Click to edit";
     txt.dataset.act = "edit";
 
@@ -1348,7 +1481,7 @@ function render() {
         chk.textContent = "✓"; chk.setAttribute("aria-label", s.done ? "Mark step not done" : "Mark step done");
         chk.setAttribute("aria-pressed", s.done ? "true" : "false");
         const stxt = document.createElement("span");
-        stxt.className = "txt editable"; stxt.textContent = s.text;
+        stxt.className = "txt editable"; stxt.textContent = s.text + (s.done ? "  +1" : "");
         stxt.title = "Click to edit"; stxt.dataset.act = "subedit";
         const sdel = document.createElement("button");
         sdel.className = "del"; sdel.type = "button"; sdel.dataset.act = "subdel";
@@ -1400,7 +1533,7 @@ function render() {
   renderSync();
 }
 
-function afterChange() { saveCache(); render(); queueSync(); }
+function afterChange() { Daily.record(state); saveCache(); render(); queueSync(); }
 
 /* ══════════ ACTIONS ══════════ */
 function timersShownOn() {
@@ -1555,6 +1688,7 @@ function clearDone() {
 
 $("addForm").addEventListener("submit", e => {
   e.preventDefault();
+  if (viewedDay || statsOpen) return;
   const input = $("newTask");
   const text = input.value.trim();
   if (!text) { input.focus(); return; }
@@ -1614,6 +1748,7 @@ $("clearDone").addEventListener("click", clearDone);
 
 document.addEventListener("keydown", e => {
   if (e.repeat || !unlocked) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Escape") { closeTimer(); closeSettings(); hideToast(); return; }
   const modalOpen = !$("timerModal").classList.contains("hidden") ||
     !$("settingsModal").classList.contains("hidden");
@@ -1621,7 +1756,7 @@ document.addEventListener("keydown", e => {
   const el = document.activeElement;
   const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
   if (typing) return;
-  if (e.key === "n" || e.key === "N") { e.preventDefault(); $("newTask").focus(); }
+  if ((e.key === "n" || e.key === "N") && !viewedDay && !statsOpen) { e.preventDefault(); $("newTask").focus(); }
   if (e.key === "1") { e.preventDefault(); setTab("me"); }
   if (e.key === "2") { e.preventDefault(); setTab("them"); }
 });
@@ -1675,7 +1810,9 @@ function updateTitle() {
 
 /* tick : chronos + comptes à rebours */
 function tick() {
-  if (!unlocked || !timersShownOn()) return;
+  if (!unlocked) return;
+  if (renewDay()) { saveCache(); render(); queueSync(); }
+  if (!timersShownOn()) return;
   let changed = false, redraw = false;
 
   ["me", "them"].forEach(list => {
@@ -1871,6 +2008,8 @@ function openSettings() {
   $("settingsMsg").className = "small";
   $("rotateWarn").classList.add("hidden");
   $("soundToggle").checked = soundOn();
+  $("sharedZone").value = state.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $("retentionMsg").textContent = Object.keys(state.history || {}).filter(d => d < Daily.shift(state.day, -90)).length + " saved days older than 90 days. Export before pruning.";
   $("nameMeField").value = state.names.me;
   $("nameThemField").value = state.names.them;
   $("defaultTimerSelect").value = getDefaultTimer();
@@ -1895,12 +2034,14 @@ function closeSettings() {
 }
 function exportBackup() {
   if (!session) return;
+  const historyExported = JSON.stringify(state.history);
   const backup = { type: "billet-todo-encrypted", version: 1, room: session.room, blob: null, exportedAt: new Date().toISOString() };
   encryptState(session.key, state).then(blob => {
     backup.blob = blob;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
     a.download = "billet-todo-backup.json"; a.click(); URL.revokeObjectURL(a.href);
+    exportedHistory = historyExported;
     $("backupMsg").textContent = "Encrypted backup downloaded.";
   }).catch(() => { $("backupMsg").textContent = "Backup could not be created."; });
 }

@@ -8,7 +8,8 @@
    room = SHA-256(code) truncated to 128 bits; blob = AES-GCM ciphertext.
    Node runtime: @vercel/blob needs node:stream. */
 
-const MAX_BLOB = 60000;
+// Leave headroom below Vercel's request limit for encrypted 90-day journals.
+const MAX_BLOB = 3000000;
 
 function kvCfg() {
   const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "").replace(/\/+$/, "");

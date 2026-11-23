@@ -228,6 +228,22 @@ async function main() {
   })()`);
   check("list names can be changed", names.names.me === "Alex" && names.names.them === "Sam", JSON.stringify(names));
   check("active list title uses its custom name", names.title === "Alex", names.title);
+  const journal = await evaluate(`(() => {
+    const labels = document.getElementById("labelMe").textContent === "Alex" && document.getElementById("labelThem").textContent === "Sam";
+    const saved = JSON.parse(JSON.stringify(state));
+    state.day = Daily.shift(Daily.dayAt(Date.now(), state.timezone), -1);
+    const yesterday = state.day;
+    renewDay(); render();
+    const archived = !!state.history[yesterday];
+    showDay(yesterday);
+    const readOnly = !document.getElementById("historyView").classList.contains("hidden") && document.getElementById("todayView").classList.contains("hidden");
+    toggleStats();
+    const chart = !!document.querySelector("#pointsChart svg");
+    state = saved; statsOpen = false; viewedDay = ""; render();
+    return { labels, archived, readOnly, chart };
+  })()`);
+  check("chosen names appear on both list buttons", journal.labels, JSON.stringify(journal));
+  check("midnight creates a read-only day and Stats chart", journal.archived && journal.readOnly && journal.chart, JSON.stringify(journal));
 
   const nameSync = await evaluate(`(async () => {
     const stale = await encryptState(session.key, {
@@ -406,6 +422,11 @@ async function main() {
     await evaluate("confirmHideTimers(); closeSettings()");
     await save(base + "-list-hidden" + ext);
     await evaluate("setTimersShown(true)");
+    await evaluate("toggleStats()");
+    await save(base + "-stats" + ext);
+    await send("Emulation.setDeviceMetricsOverride", { width:375, height:667, deviceScaleFactor:1, mobile:true });
+    await evaluate("openSettings()");
+    await save(base + "-mobile-settings" + ext);
   }
 }
 

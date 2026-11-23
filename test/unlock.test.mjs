@@ -15,7 +15,7 @@ function unlockHarness({ cached = null, responses = [null] } = {}) {
     sessionStorage: { setItem() {} }, SS_CODE: "code", timersShownOn: () => true,
     live: () => [], isOver: () => false, alerted: new Set(),
     $: () => ({ classList: { add() {}, remove() {} }, focus() {} }),
-    render() {}, startPolling() {}, pull() {}, saveCache() {},
+    render() {}, startPolling() {}, pull() {}, saveCache() {}, renewDay() {},
     encryptState: async (key, state) => JSON.stringify(state),
     pushBlob: async (room, blob) => { ctx.saved = JSON.parse(blob); },
     setTimeout: fn => { fn(); }, window: { innerWidth: 320 }

@@ -6,7 +6,7 @@
   "description": "Two-list todo with timers, end-to-end encrypted, code-gated.",
   "scripts": {
     "dev": "node dev-server.mjs",
-    "test": "node --test test/pure.test.mjs test/unlock.test.mjs",
+    "test": "node --test test/pure.test.mjs test/unlock.test.mjs test/daily.test.mjs",
     "smoke": "node test/smoke.mjs"
   },
   "dependencies": {
