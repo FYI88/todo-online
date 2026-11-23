@@ -140,6 +140,12 @@ not a separate secured admin role. Use after both devices finish syncing.
 - A task's `↻` control makes it recur daily. Recurring tasks are copied into each new day
   even when completed; remove the repeat marker to stop future copies. Their subtasks reset
   each day, while each day's completion remains in the points ledger.
+
+The repeat control is now a star: ☆ means no daily recurrence; ★ means repeat daily.
+Turning it off is remembered across day copies and stale-device sync. Unfinished
+non-recurring tasks still carry forward until finished. Sound, timer visibility,
+default timer and finished-task ordering save in the encrypted room with per-setting
+revisions, with local preferences used only as defaults for older rooms.
 - Journal ciphertext is capped at 3 MB by the API. Retaining unlimited points/history can
   eventually reach that cap; no data is auto-deleted to conceal it.
 

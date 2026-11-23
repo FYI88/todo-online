@@ -40,6 +40,8 @@
     return {
       day: validDay(s.day) ? s.day : "", timezone: timezone(s.timezone), zoneRev: Number(s.zoneRev) || 0, dayMigrated: !!s.dayMigrated,
       history, ledger, prunedBefore: validDay(s.prunedBefore) ? s.prunedBefore : "",
+      preferences: Object.fromEntries(Object.entries(s.preferences || {}).filter(([key,e]) => ["sound","timers","defaultTimer","doneBottom"].includes(key) && e && Number.isFinite(e.rev) && (key === "defaultTimer" ? ["none","up","300","900","1500"].includes(e.value) : typeof e.value === "boolean")).map(([key,e]) => [key,{value:e.value,rev:e.rev}])),
+      repeatRules: Object.fromEntries(Object.entries(s.repeatRules || {}).filter(([,e]) => e && typeof e.enabled === "boolean" && Number.isFinite(e.rev)).map(([id,e])=>[id,{enabled:e.enabled,rev:e.rev,removed:!!e.removed}])),
       corrections: Array.isArray(s.corrections) ? s.corrections.filter(e => e && typeof e.id === "string" && validDay(e.source) && ["end", "yesterday"].includes(e.action)).map(e => ({id:e.id,source:e.source,action:e.action,at:Number(e.at)||0})) : []
     };
   }
@@ -75,10 +77,10 @@
     }
     return totals;
   }
-  function carry(tasks, source, target) {
-    return (tasks || []).filter(t => !t.del && (t.repeat === "daily" || !t.done)).map(t => {
+  function carry(tasks, source, target, includeDeleted = false) {
+    return (tasks || []).filter(t => t.del ? includeDeleted : t.repeat === "daily" || !t.done).map(t => {
       const origin = t.origin || t.id;
-      const next = { ...clone(t), id: "carry:" + origin + ":" + target, origin, carriedFrom: { day: source, id: t.id }, done: false, del: false };
+      const next = { ...clone(t), id: "carry:" + origin + ":" + target, origin, carriedFrom: { day: source, id: t.id }, done: false, del: !!t.del };
       next.subs = (t.repeat === "daily" ? (t.subs || []) : (t.subs || []).filter(sub => !sub.done)).map(sub => ({ ...sub, done: false }));
       if (t.mode === "up" || t.mode === "down") { next.ms = 0; next.since = null; }
       return next;
@@ -95,6 +97,10 @@
     if (today <= s.day) return false; // Never rewind history after clock/timezone changes.
     record(s, now);
     const oldDay = s.day;
+    s.repeatRules ||= {};
+    for (const side of ["me","them"]) for (const t of s[side] || []) {
+      if (t.del && t.repeat === "daily") s.repeatRules[t.origin || t.id] = {enabled:false,removed:true,rev:Math.max(now,t.rev || 0)};
+    }
     // Stop yesterday's running timers at its midnight, not when the app reopens.
     let low = Date.parse(oldDay + "T00:00:00Z") - 2 * 86400000, high = now;
     while (high - low > 1) {
@@ -124,6 +130,13 @@
   function merge(a, b, mergeLists) {
     const A = normalize(a), B = normalize(b);
     const out = { ...(B.zoneRev > A.zoneRev ? B : A), history: {}, ledger: {} };
+    for (const field of ["preferences","repeatRules"]) {
+      out[field] = {};
+      for (const key of [...new Set([...Object.keys(A[field]),...Object.keys(B[field])])].sort()) {
+        const x=A[field][key],y=B[field][key];
+        out[field][key] = !x ? y : !y ? x : x.rev > y.rev ? x : x.rev < y.rev ? y : JSON.stringify(x) < JSON.stringify(y) ? x : y;
+      }
+    }
     out.corrections = [...new Map([...A.corrections,...B.corrections].map(e=>[e.id,e])).values()].sort((x,y)=>x.at-y.at || x.id.localeCompare(y.id));
     out.prunedBefore = A.prunedBefore > B.prunedBefore ? A.prunedBefore : B.prunedBefore;
     for (const date of [...new Set([...Object.keys(A.history), ...Object.keys(B.history)])].sort()) {
@@ -137,7 +150,13 @@
       out.ledger[id] = !x ? y : !y ? x : x.rev > y.rev ? x : x.rev < y.rev ? y : x.delta < y.delta ? x : y;
     }
     out.day = A.day > B.day ? A.day : B.day;
-    const adapt = (s, date, side) => date && date < out.day ? carry(s[side], date, out.day) : s[side];
+    const adapt = (s, date, side) => {
+      const tasks=(s[side] || []).map(t=>{
+        const rule=out.repeatRules[t.origin || t.id];
+        return rule ? {...t,repeat:rule.enabled ? "daily" : undefined,del:!!t.del || !!rule.removed} : t;
+      });
+      return date && date < out.day ? carry(tasks, date, out.day, true) : tasks;
+    };
     out.me = mergeLists(adapt(a, A.day, "me"), adapt(b, B.day, "me"));
     out.them = mergeLists(adapt(a, A.day, "them"), adapt(b, B.day, "them"));
     for (const correction of out.corrections) {

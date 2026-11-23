@@ -58,6 +58,30 @@ test("deleting a recurring task stops its future copies", () => {
   D.rollover(s,time("2026-11-21"));
   assert.equal(s.me.some(t=>t.repeat==="daily"),false);
 });
+test("stale yesterday recurrence cannot resurrect a task deleted before midnight",()=>{
+  const a=state(); a.me[1].repeat="daily"; const b=JSON.parse(JSON.stringify(a));
+  a.me[1].del=true; a.me[1].rev=20; D.rollover(a,time("2026-11-21"));
+  const merge=(x,y)=>[...new Map([...x,...y].sort((a,b)=>a.rev-b.rev).map(t=>[t.id,t])).values()];
+  const result=D.merge(a,b,merge);
+  // A deleted template must remain a tombstone through the day transition.
+  assert.equal(result.me.some(t=>t.origin==="b" && !t.del),false);
+});
+test("unstarred recurrence stays disabled when syncing yesterday's starred copy",()=>{
+  const a=state(); a.me[1].repeat="daily"; const b=JSON.parse(JSON.stringify(a));
+  D.rollover(a,time("2026-11-21"));
+  a.repeatRules={b:{enabled:false,rev:30}}; delete a.me.find(t=>t.origin==="b").repeat;
+  const result=D.merge(a,b,(x,y)=>[...new Map([...y,...x].map(t=>[t.id,t])).values()]);
+  assert.equal(result.me.find(t=>t.origin==="b").repeat,undefined);
+});
+test("settings merge independently by revision and survive normalization",()=>{
+  const a=state(),b=state();
+  a.preferences={sound:{value:false,rev:20},defaultTimer:{value:"900",rev:5}};
+  b.preferences={sound:{value:true,rev:10},doneBottom:{value:true,rev:30}};
+  const result=D.normalize(D.merge(a,b,x=>x));
+  assert.equal(result.preferences.sound.value,false);
+  assert.equal(result.preferences.doneBottom.value,true);
+  assert.equal(result.preferences.defaultTimer.value,"900");
+});
 test("archive preserves recurring completion and subtask results", () => {
   const s=state(); s.me[0].repeat="daily"; s.me[0].done=true;
   D.rollover(s,time("2026-11-21"));

@@ -405,6 +405,26 @@ async function main() {
   check("delete shows an undo toast", undo.shown === true && /removed/.test(undo.text), JSON.stringify(undo));
   check("undo restores the task", undo.after === undo.before, JSON.stringify(undo));
 
+  const remembered = await evaluate(`(() => {
+    setSound(false); setDoneBottom(true); setDefaultTimer("900");
+    state = normState(JSON.parse(JSON.stringify(state)));
+    localStorage.removeItem(LS_SOUND); localStorage.removeItem(LS_DONEBOTTOM);
+    localStorage.removeItem(LS_DEFAULTTIMER); localStorage.removeItem(LS_NEWMODE);
+    openSettings();
+    const ok = !document.getElementById("soundToggle").checked &&
+      document.getElementById("doneBottomToggle").checked &&
+      document.getElementById("defaultTimerSelect").value === "900";
+    closeSettings(); return ok;
+  })()`);
+  check("settings survive encrypted-state serialization without device storage", remembered);
+  const stars = await evaluate(`(() => {
+    const button=document.querySelector('[data-act="repeat"]');
+    button.click();
+    const active=document.querySelector('[data-act="repeat"]');
+    const ok=active.textContent==="★" && active.getAttribute("aria-pressed")==="true";
+    active.click(); return ok && document.querySelector('[data-act="repeat"]').textContent==="☆";
+  })()`);
+  check("recurrence uses accessible filled and empty stars", stars);
   check("no uncaught JS errors", jsErrors.length === 0, jsErrors.join(" | "));
 
   /* optional visual check: SMOKE_SHOT=path/to/card.png npm run smoke */

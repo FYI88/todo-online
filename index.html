@@ -184,7 +184,8 @@
   .task-tool { border:1.5px solid transparent; background:none; color:#a99d87; border-radius:6px; padding:3px 5px; font:800 .72rem ui-monospace,monospace; cursor:pointer; }
   .task-tool:hover, .task-tool:focus-visible { color:var(--ink); border-color:var(--ink); background:var(--muted); outline:none; }
   .task-tool:disabled { opacity:.3; cursor:default; }
-  .task-tool.repeat.on { color:var(--teal); }
+  .task-tool.repeat { font-size:1rem; color:var(--muted-fg); }
+  .task-tool.repeat.on { color:#825500; background:var(--saffron-soft); border-color:var(--saffron); }
 
   .del {
     flex:none; border:none; background:none; padding:2px 4px;
@@ -1498,7 +1499,8 @@ function render() {
     tools.append(up, down);
     const repeat = document.createElement("button");
     repeat.className = "task-tool repeat" + (t.repeat === "daily" ? " on" : "");
-    repeat.type = "button"; repeat.dataset.act = "repeat"; repeat.textContent = "↻";
+    repeat.type = "button"; repeat.dataset.act = "repeat"; repeat.textContent = t.repeat === "daily" ? "★" : "☆";
+    repeat.setAttribute("aria-pressed", t.repeat === "daily" ? "true" : "false");
     repeat.title = t.repeat === "daily" ? "Repeats daily — click to stop" : "Repeat daily";
     repeat.setAttribute("aria-label", t.repeat === "daily" ? "Stop daily repeat" : "Repeat daily");
     tools.appendChild(repeat);
@@ -1607,8 +1609,15 @@ function render() {
 function afterChange() { Daily.record(state); saveCache(); render(); queueSync(); }
 
 /* ══════════ ACTIONS ══════════ */
+function preference(key, fallback) {
+  return state.preferences?.[key]?.value ?? fallback();
+}
+function savePreference(key,value) {
+  state.preferences ||= {};
+  state.preferences[key] = {value,rev:Math.max(Date.now(),(state.preferences[key]?.rev || 0)+1)};
+}
 function timersShownOn() {
-  try { return localStorage.getItem(LS_TIMERS) !== "0"; } catch (e) { return true; }
+  return preference("timers",()=>{ try { return localStorage.getItem(LS_TIMERS) !== "0"; } catch (e) { return true; } });
 }
 function updateFootHint() {
   const el = $("footHint");
@@ -1627,12 +1636,13 @@ function stripAllTimers() {
   return changed;
 }
 function setTimersShown(on) {
+  savePreference("timers",on);
   try { localStorage.setItem(LS_TIMERS, on ? "1" : "0"); } catch (e) {}
   $("hideTimersWarn").classList.add("hidden");
   $("showTimersToggle").checked = on;
   $("autoTimerToggle").disabled = !on;
   updateFootHint();
-  render();
+  afterChange();
 }
 function askHideTimers(input) {
   if (input.checked) { setTimersShown(true); return; }
@@ -1645,6 +1655,7 @@ function cancelHideTimers() {
 }
 function confirmHideTimers() {
   closeTimer();
+  savePreference("timers",false);
   try { localStorage.setItem(LS_TIMERS, "0"); } catch (e) {}
   stripAllTimers();
   $("hideTimersWarn").classList.add("hidden");
@@ -1655,17 +1666,20 @@ function confirmHideTimers() {
 }
 
 function autoTimerOn() {
+  if (state.preferences?.defaultTimer) return state.preferences.defaultTimer.value !== "none";
   try { return localStorage.getItem(LS_NEWMODE) !== "off"; } catch (e) { return true; }
 }
 function setAutoTimer(on) {
-  try { localStorage.setItem(LS_NEWMODE, on ? "up" : "off"); } catch (e) {}
+  setDefaultTimer(on ? "up" : "none");
+  $("defaultTimerSelect").value = getDefaultTimer();
 }
 function doneBottomOn() {
-  try { return localStorage.getItem(LS_DONEBOTTOM) === "1"; } catch (e) { return false; }
+  return preference("doneBottom",()=>{ try { return localStorage.getItem(LS_DONEBOTTOM) === "1"; } catch (e) { return false; } });
 }
 function setDoneBottom(on) {
+  savePreference("doneBottom",on);
   try { localStorage.setItem(LS_DONEBOTTOM, on ? "1" : "0"); } catch (e) {}
-  render();
+  afterChange();
 }
 
 function addTask(text) {
@@ -1682,6 +1696,7 @@ function addTask(text) {
   afterChange();
 }
 function getDefaultTimer() {
+  if (state.preferences?.defaultTimer) return state.preferences.defaultTimer.value;
   try {
     const value = localStorage.getItem(LS_DEFAULTTIMER);
     return value === "up" || value === "none" || ["300", "900", "1500"].includes(value)
@@ -1689,8 +1704,12 @@ function getDefaultTimer() {
   } catch (e) { return "up"; }
 }
 function setDefaultTimer(value) {
+  if (!["none","up","300","900","1500"].includes(value)) return;
+  savePreference("defaultTimer",value);
   try { localStorage.setItem(LS_DEFAULTTIMER, value); } catch (e) {}
   try { localStorage.setItem(LS_NEWMODE, value === "none" ? "off" : "up"); } catch (e) {}
+  $("autoTimerToggle").checked = value !== "none";
+  afterChange();
 }
 function toggleDone(t) {
   if (t.done) {
@@ -1782,7 +1801,12 @@ $("list").addEventListener("click", e => {
   else if (act === "edit") beginEdit(t, li);
   else if (act === "up") moveTask(t, -1);
   else if (act === "down") moveTask(t, 1);
-  else if (act === "repeat") { t.repeat = t.repeat === "daily" ? undefined : "daily"; bump(t); afterChange(); }
+  else if (act === "repeat") {
+    const enabled = t.repeat !== "daily", origin=t.origin || t.id;
+    state.repeatRules ||= {};
+    state.repeatRules[origin] = {enabled,rev:Math.max(Date.now(),(state.repeatRules[origin]?.rev || 0)+1)};
+    t.repeat = enabled ? "daily" : undefined; bump(t); afterChange();
+  }
   else if (act === "subs") {
     if (collapsedSubs.has(t.id)) collapsedSubs.delete(t.id); else collapsedSubs.add(t.id);
     render();
@@ -1838,10 +1862,12 @@ const alerted = new Set();
 let audioCtx = null, lastBeep = 0;
 
 function soundOn() {
-  try { return localStorage.getItem(LS_SOUND) !== "0"; } catch (e) { return true; }
+  return preference("sound",()=>{ try { return localStorage.getItem(LS_SOUND) !== "0"; } catch (e) { return true; } });
 }
 function setSound(on) {
+  savePreference("sound",on);
   try { localStorage.setItem(LS_SOUND, on ? "1" : "0"); } catch (e) {}
+  afterChange();
 }
 function testBeep() {
   lastBeep = 0;
