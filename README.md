@@ -130,6 +130,9 @@ which makes concurrent writes safe-ish: both devices merge by per-task revision 
 - Offline rollover is provisional. Two devices use the same carried-task IDs and converge
   on the earliest frozen snapshot. Strict globally-first immutable snapshots would require
   transactional server storage; the existing Blob API cannot promise that offline.
+- A task's `↻` control makes it recur daily. Recurring tasks are copied into each new day
+  even when completed; remove the repeat marker to stop future copies. Their subtasks reset
+  each day, while each day's completion remains in the points ledger.
 - Journal ciphertext is capped at 3 MB by the API. Retaining unlimited points/history can
   eventually reach that cap; no data is auto-deleted to conceal it.
 

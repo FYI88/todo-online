@@ -34,7 +34,7 @@
       ledger[id] = { day: entry.day, side: entry.side, item: entry.item, delta: entry.delta === -1 ? -1 : 1, rev: Number(entry.rev) || 0 };
     }
     return {
-      day: validDay(s.day) ? s.day : "", timezone: timezone(s.timezone), zoneRev: Number(s.zoneRev) || 0,
+      day: validDay(s.day) ? s.day : "", timezone: timezone(s.timezone), zoneRev: Number(s.zoneRev) || 0, dayMigrated: !!s.dayMigrated,
       history, ledger, prunedBefore: validDay(s.prunedBefore) ? s.prunedBefore : ""
     };
   }
@@ -71,10 +71,10 @@
     return totals;
   }
   function carry(tasks, source, target) {
-    return (tasks || []).filter(t => !t.done && !t.del).map(t => {
+    return (tasks || []).filter(t => (t.repeat === "daily" || (!t.done && !t.del))).map(t => {
       const origin = t.origin || t.id;
       const next = { ...clone(t), id: "carry:" + origin + ":" + target, origin, carriedFrom: { day: source, id: t.id }, done: false, del: false };
-      next.subs = (t.subs || []).filter(sub => !sub.done).map(sub => ({ ...sub, done: false }));
+      next.subs = (t.repeat === "daily" ? (t.subs || []) : (t.subs || []).filter(sub => !sub.done)).map(sub => ({ ...sub, done: false }));
       if (t.mode === "up" || t.mode === "down") { next.ms = 0; next.since = null; }
       return next;
     });
@@ -103,6 +103,7 @@
         const copy = clone(t);
         if (copy.since) { copy.ms = (copy.ms || 0) + Math.max(0, boundary - copy.since); copy.since = null; }
         if (copy.mode === "down") copy.ms = Math.min(copy.ms || 0, copy.dur);
+        if (copy.repeat === "daily") { copy.done = false; copy.subs = (copy.subs || []).map(sub => ({ ...sub, done: false })); }
         return copy;
       });
       s.history[oldDay] = { me: freeze(s.me), them: freeze(s.them), names: clone(s.names), timezone: s.timezone, frozenAt: now };

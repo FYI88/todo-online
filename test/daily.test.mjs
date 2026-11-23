@@ -49,6 +49,10 @@ test("pruned history stays pruned after syncing an old device", () => {
   const result=D.merge(a,b,(x)=>x); assert.equal(Object.keys(result.history).length,0);
   assert.ok(Object.keys(result.ledger).length);
 });
+test("daily repeat is carried even after completion", () => {
+  const s=state(); s.me[1].repeat="daily"; D.rollover(s,time("2026-11-21"));
+  const repeated=s.me.find(t=>t.repeat==="daily"); assert.ok(repeated); assert.equal(repeated.done,false);
+});
 test("reversed points survive a stale ledger merge", () => {
   const a=state(); D.record(a,1); const b=JSON.parse(JSON.stringify(a));
   a.me[1].del=true; D.record(a,2);

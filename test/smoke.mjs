@@ -327,6 +327,16 @@ async function main() {
   })()`);
   check("new tasks can use a default countdown", defaultTimer.mode === "down" && defaultTimer.dur === 300000, JSON.stringify(defaultTimer));
 
+  const repeat = await evaluate(`(() => {
+    const t = state.me.find(x => x.text === "Smoke edited");
+    const li = [...document.querySelectorAll("#list .task-wrap")].find(x => x.dataset.id === t.id);
+    li.querySelector('[data-act="repeat"]').click();
+    const on = t.repeat === "daily" && document.querySelector('.task-wrap[data-id="' + t.id + '"] [data-act="repeat"]').classList.contains("on");
+    document.querySelector('.task-wrap[data-id="' + t.id + '"] [data-act="repeat"]').click();
+    return { on, off: !t.repeat };
+  })()`);
+  check("tasks can be set to repeat daily and removed", repeat.on && repeat.off, JSON.stringify(repeat));
+
   const hidden = await evaluate(`(() => {
     confirmHideTimers();
     const all = [...state.me, ...state.them];
