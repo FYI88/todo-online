@@ -39,7 +39,8 @@
     }
     return {
       day: validDay(s.day) ? s.day : "", timezone: timezone(s.timezone), zoneRev: Number(s.zoneRev) || 0, dayMigrated: !!s.dayMigrated,
-      history, ledger, prunedBefore: validDay(s.prunedBefore) ? s.prunedBefore : ""
+      history, ledger, prunedBefore: validDay(s.prunedBefore) ? s.prunedBefore : "",
+      corrections: Array.isArray(s.corrections) ? s.corrections.filter(e => e && typeof e.id === "string" && validDay(e.source) && ["end", "yesterday"].includes(e.action)).map(e => ({id:e.id,source:e.source,action:e.action,at:Number(e.at)||0})) : []
     };
   }
   function items(s) {
@@ -83,9 +84,9 @@
       return next;
     });
   }
-  function rollover(s, now = Date.now(), deviceZone = "UTC") {
+  function rollover(s, now = Date.now(), deviceZone = "UTC", targetDay = "") {
     const zone = !s.day && !s.zoneRev ? deviceZone : (s.timezone || deviceZone);
-    const today = dayAt(now, zone);
+    const today = validDay(targetDay) ? targetDay : dayAt(now, zone);
     if (!s.day) {
       s.timezone = timezone(zone); s.day = today;
       s.history ||= {}; s.ledger ||= {}; s.zoneRev ||= now;
@@ -123,6 +124,7 @@
   function merge(a, b, mergeLists) {
     const A = normalize(a), B = normalize(b);
     const out = { ...(B.zoneRev > A.zoneRev ? B : A), history: {}, ledger: {} };
+    out.corrections = [...new Map([...A.corrections,...B.corrections].map(e=>[e.id,e])).values()].sort((x,y)=>x.at-y.at || x.id.localeCompare(y.id));
     out.prunedBefore = A.prunedBefore > B.prunedBefore ? A.prunedBefore : B.prunedBefore;
     for (const date of [...new Set([...Object.keys(A.history), ...Object.keys(B.history)])].sort()) {
       if (date < out.prunedBefore) continue;
@@ -138,7 +140,44 @@
     const adapt = (s, date, side) => date && date < out.day ? carry(s[side], date, out.day) : s[side];
     out.me = mergeLists(adapt(a, A.day, "me"), adapt(b, B.day, "me"));
     out.them = mergeLists(adapt(a, A.day, "them"), adapt(b, B.day, "them"));
+    for (const correction of out.corrections) {
+      if (correction.action !== "yesterday") continue;
+      const snapshot = out.history[shift(correction.source,-1)];
+      for (const side of ["me","them"]) {
+        const originalIds = new Set((snapshot?.[side] || []).map(t=>t.id));
+        out[side] = out[side].filter(t=>!originalIds.has(t.id));
+      }
+    }
     return out;
   }
-  root.Daily = { dayAt, shift, monday, normalize, record, points, rollover, merge, carry };
+  function correctDay(s, action, now = Date.now()) {
+    if (!validDay(s.day)) throw new Error("Open your list before correcting a day.");
+    const source = s.day;
+    if (action === "end") {
+      if (s.history?.[source]) throw new Error("This day already has a saved snapshot. Nothing changed.");
+      rollover(s, now, s.timezone, shift(source, 1));
+    } else if (action === "yesterday") {
+      const actual = dayAt(now, s.timezone);
+      if (source !== actual) throw new Error("This correction is only available for the current calendar day.");
+      const previous = shift(source, -1);
+      if (s.history?.[previous]) throw new Error("Yesterday already has a snapshot. Export and review it first; nothing changed.");
+      record(s, now);
+      const ledger = {};
+      for (const [id, entry] of Object.entries(s.ledger || {})) {
+        const move = entry.day === source;
+        const nextId = move ? previous + ":" + entry.item : id;
+        if (ledger[nextId]) throw new Error("Points already exist on that date. Nothing changed.");
+        ledger[nextId] = move ? { ...entry, day: previous, rev: Math.max(now, entry.rev + 1) } : entry;
+      }
+      // Keep reversal tombstones so stale devices cannot restore today's old credit.
+      for (const [id, entry] of Object.entries(s.ledger || {})) {
+        if (entry.day === source) ledger[id] = { ...entry, delta: -1, rev: Math.max(now, entry.rev + 1) };
+      }
+      s.ledger = ledger; s.day = previous;
+      rollover(s, now, s.timezone, source);
+    } else throw new Error("Unknown day correction.");
+    s.corrections ||= [];
+    s.corrections.push({ id: source + ":" + action + ":" + now, source, action, at: now });
+  }
+  root.Daily = { dayAt, shift, monday, normalize, record, points, rollover, merge, carry, correctDay };
 })(globalThis);

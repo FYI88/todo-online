@@ -110,6 +110,13 @@ which makes concurrent writes safe-ish: both devices merge by per-task revision 
 
 ## Daily journal and competition
 
+Settings → Daily journal → Day corrections offers **End today now** (archive the
+active date and start its next day) and **This was yesterday** (backdate both current
+lists and their points, archive yesterday, carry unfinished work into today).
+Both require a current encrypted export and confirmation, refuse to overwrite saved
+days, and retain a synced correction log. These controls are shared-code access,
+not a separate secured admin role. Use after both devices finish syncing.
+
 - The shared timezone defaults to the first device's timezone and is editable in Settings.
 - On opening the app or crossing midnight while open, yesterday is archived read-only.
   Incomplete tasks are copied into Today with deterministic IDs and a `carriedFrom` link;

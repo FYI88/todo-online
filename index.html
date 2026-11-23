@@ -668,6 +668,15 @@
         <datalist id="timezoneOptions"></datalist>
         <div class="settings-actions"><button class="btn sm ghost" onclick="saveZone()">SAVE TIMEZONE</button></div>
         <p class="small" id="zoneMsg">Changes affect future renewals, never saved dates.</p>
+        <details style="margin-top:14px">
+          <summary>Day corrections · shared-code access</summary>
+          <p class="small">For early day endings or paper notes dated yesterday. Export a backup first. Ask the other person to finish syncing before continuing.</p>
+          <div class="settings-actions">
+            <button class="btn sm ghost" onclick="correctJournalDay('end')">END TODAY NOW</button>
+            <button class="btn sm ghost" onclick="correctJournalDay('yesterday')">THIS WAS YESTERDAY</button>
+          </div>
+          <p class="small" id="correctionMsg" role="status"></p>
+        </details>
         <p class="small" id="retentionMsg"></p>
         <div class="settings-actions"><button class="btn sm ghost" onclick="exportBackup()">EXPORT HISTORY</button>
           <button class="btn sm danger" onclick="pruneHistory()">PRUNE EXPORTED OLD DAYS</button></div>
@@ -1173,6 +1182,27 @@ const countTasks = () => live("me").length + live("them").length;
 let viewedDay = "", statsOpen = false, statsRange = 7, statsLine = false, exportedHistory = "";
 function renewDay() {
   return Daily.rollover(state, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+async function correctJournalDay(action) {
+  const msg = $("correctionMsg");
+  if (!unlocked || !session || busy) { msg.textContent = "Wait for sync to finish, then try again."; return; }
+  if (!exportedHistory || exportedHistory !== JSON.stringify(state.history)) {
+    msg.textContent = "Export a current encrypted backup in Settings before correcting a day."; return;
+  }
+  const explanation = action === "end"
+    ? "Archive " + state.day + " and start " + Daily.shift(state.day,1) + "? The app will not switch backward when midnight arrives."
+    : "Treat ALL current work in BOTH lists as yesterday's work? Points move to yesterday and unfinished work carries into today.";
+  if (!confirm(explanation + " Existing history will never be overwritten.")) return;
+  try {
+    await pull();
+    if (syncErr) throw new Error("Sync must succeed before a day correction. " + syncErr);
+    const draft = JSON.parse(JSON.stringify(state));
+    Daily.correctDay(draft, action);
+    state = draft; viewedDay = ""; statsOpen = false; exportedHistory = "";
+    afterChange();
+    await pull();
+    msg.textContent = syncErr ? "Correction saved locally; sync pending: " + syncErr : "Day corrected and synced. Previous snapshots are preserved.";
+  } catch (e) { msg.textContent = e.message; }
 }
 function ensureDay() {
   if (!state.timezone) state.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
