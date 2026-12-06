@@ -438,6 +438,92 @@
   .pbtn:hover { background:var(--muted); }
   .pbtn:active { transform:translate(2px,2px); box-shadow:none; }
   .pbtn.on { background:var(--ink); color:var(--card); }
+
+  /* ── feuille timer : cadran + gros temps ── */
+  .timer-sheet { max-width:404px; padding:20px 20px 18px; }
+  .tm-head { display:flex; align-items:flex-start; gap:12px; }
+  .tm-head > div { flex:1; min-width:0; }
+  .tm-head h2 { overflow-wrap:anywhere; }
+  .tm-x {
+    flex:none; width:32px; height:32px; border-radius:50%;
+    border:1.5px solid rgba(43,36,28,.2); background:transparent;
+    color:var(--muted-fg); font-family:inherit; font-size:.85rem; font-weight:800;
+    line-height:1; cursor:pointer;
+    transition:border-color .12s ease, color .12s ease, background .12s ease;
+  }
+  .tm-x:hover { border-color:var(--ink); color:var(--ink); background:var(--muted); }
+  .tm-dial { position:relative; width:186px; height:186px; margin:18px auto 4px; }
+  .tm-dial svg { display:block; width:100%; height:100%; transform:rotate(-90deg); }
+  .dial-track { fill:none; stroke:rgba(43,36,28,.1); stroke-width:8; }
+  .dial-fill {
+    fill:none; stroke:var(--teal); stroke-width:8; stroke-linecap:round;
+    stroke-dasharray:439.82; stroke-dashoffset:439.82;
+    transition:stroke-dashoffset .55s linear, stroke .2s ease;
+  }
+  .tm-dial[data-mode="up"] .dial-fill { stroke:var(--saffron); }
+  .tm-dial[data-mode="over"] .dial-fill { stroke:var(--wrong-fg); }
+  .tm-dial[data-mode="none"] .dial-fill { opacity:0; }
+  .tm-dial[data-mode="none"] .dial-track { stroke-dasharray:2 9; stroke-linecap:round; }
+  .dial-face {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:4px; text-align:center;
+  }
+  .dial-time {
+    font-size:2.3rem; font-weight:700; line-height:1; letter-spacing:-.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .dial-state {
+    display:flex; align-items:center; gap:5px;
+    font-size:.66rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted-fg);
+  }
+  .dial-state::before { content:""; width:6px; height:6px; border-radius:50%; background:#c9bda6; flex:none; }
+  .dial-state.run::before { background:#2f8f4e; animation:blink 1.4s steps(1,end) infinite; }
+  .dial-state.paused::before { background:var(--saffron); }
+  .dial-state.done::before { background:var(--wrong-fg); }
+  .tm-modes {
+    display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:16px;
+    padding:4px; border:1.5px solid rgba(43,36,28,.16); border-radius:11px;
+    background:rgba(236,229,213,.45);
+  }
+  .tm-mode {
+    border:none; background:transparent; color:var(--muted-fg);
+    border-radius:8px; padding:9px 4px; font-family:inherit;
+    font-size:.77rem; font-weight:800; letter-spacing:.02em; cursor:pointer;
+    transition:background .12s ease, color .12s ease;
+  }
+  .tm-mode:hover { color:var(--ink); }
+  .tm-mode.on { background:var(--card); color:var(--ink); box-shadow:inset 0 0 0 1.5px rgba(43,36,28,.22); }
+  .tm-mode.on[data-mode="up"] { box-shadow:inset 0 0 0 1.5px var(--saffron); }
+  .tm-mode.on[data-mode="down"] { box-shadow:inset 0 0 0 1.5px var(--teal); }
+  .tm-presets {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:6px; margin-top:12px;
+  }
+  .tm-chip {
+    min-width:0; border:1.5px solid rgba(43,36,28,.22);
+    background:transparent; color:var(--ink); border-radius:9px; padding:8px 6px;
+    font-family:inherit; font-size:.76rem; font-weight:800; cursor:pointer;
+    font-variant-numeric:tabular-nums;
+    transition:background .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .tm-chip:hover { border-color:var(--ink); background:rgba(236,229,213,.7); }
+  .tm-chip.on { background:var(--ink); border-color:var(--ink); color:var(--card); }
+  .tm-custom { margin-top:14px; padding-top:11px; border-top:1.5px solid rgba(43,36,28,.1); }
+  .tm-custom > summary {
+    display:flex; align-items:center; gap:7px; cursor:pointer; list-style:none;
+    font-size:.7rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase;
+    color:var(--muted-fg);
+  }
+  .tm-custom > summary::-webkit-details-marker { display:none; }
+  .tm-custom > summary::after { content:"+"; margin-left:auto; font-size:1rem; line-height:1; }
+  .tm-custom[open] > summary::after { content:"–"; }
+  .tm-custom > summary:hover { color:var(--ink); }
+  .tm-custom .customrow { margin-top:10px; }
+  .tm-actions { display:flex; gap:8px; margin-top:16px; }
+  .tm-actions .tm-primary { flex:1; padding:12px 14px; font-size:.84rem; letter-spacing:.06em; }
+  .tm-actions .btn { box-shadow:var(--shadow-sm); }
+  .tm-hint { margin-top:9px; text-align:center; }
   .warnbox {
     margin-top:12px; padding:12px 14px; border-left:3px solid var(--wrong-fg);
     background:#fff3f3; border-radius:0 8px 8px 0;
@@ -557,6 +643,10 @@
     .settings-body { padding-left:14px; padding-right:14px; }
     .names-grid { grid-template-columns:1fr; }
     .task-tool { padding-left:3px; padding-right:3px; }
+    .timer-sheet { padding:18px 16px 16px; }
+    .tm-dial { width:168px; height:168px; }
+    .dial-time { font-size:2.1rem; }
+    .tm-mode { font-size:.72rem; letter-spacing:0; }
   }
   @media (prefers-reduced-motion:reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
@@ -701,15 +791,31 @@
 
 <!-- ══════ TIMER SHEET ══════ -->
 <div class="overlay hidden" id="timerModal" onclick="overlayClose(event,'timerModal')">
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tmTitle">
-    <div class="kicker">Timer</div>
-    <h2 id="tmTitle">Task</h2>
-    <p class="small" id="tmNow">Stopwatch · 00:00</p>
+  <div class="sheet timer-sheet" role="dialog" aria-modal="true" aria-labelledby="tmTitle">
+    <div class="tm-head">
+      <div>
+        <div class="kicker">Timer</div>
+        <h2 id="tmTitle">Task</h2>
+      </div>
+      <button class="tm-x" type="button" aria-label="Close timer" onclick="closeTimer()">✕</button>
+    </div>
 
-    <div class="presets" id="tmPresets"></div>
+    <div class="tm-dial" id="tmDial" data-mode="none">
+      <svg viewBox="0 0 160 160" aria-hidden="true">
+        <circle class="dial-track" cx="80" cy="80" r="70"></circle>
+        <circle class="dial-fill" id="tmRing" cx="80" cy="80" r="70"></circle>
+      </svg>
+      <div class="dial-face">
+        <div class="dial-time" id="tmNow" role="timer">00:00</div>
+        <div class="dial-state" id="tmState">No timer</div>
+      </div>
+    </div>
 
-    <div class="field">
-      <label for="tmCustomMin">Custom countdown</label>
+    <div class="tm-modes" role="group" aria-label="Timer type" id="tmModes"></div>
+    <div class="tm-presets" role="group" aria-label="Quick durations" id="tmPresets"></div>
+
+    <details class="tm-custom" id="tmCustomBox">
+      <summary>Custom countdown</summary>
       <div class="customrow">
         <input id="tmCustomMin" type="number" min="0" max="1440" step="1"
                placeholder="mm" inputmode="numeric" aria-label="Custom minutes">
@@ -720,12 +826,11 @@
         <button class="btn sm" style="flex:none" onclick="applyCustomCountdown()">SET</button>
       </div>
       <p class="small" id="tmCustomHint" style="margin-top:7px">1 second to 24 hours.</p>
-    </div>
+    </details>
 
-    <div class="btnrow">
-      <button class="btn sm" id="tmToggle" onclick="tmPauseToggle()">PAUSE</button>
+    <div class="tm-actions">
+      <button class="btn tm-primary" id="tmToggle" onclick="tmPauseToggle()">PAUSE</button>
       <button class="btn sm ghost" id="tmReset" onclick="tmReset()">RESET</button>
-      <button class="btn sm ghost" onclick="closeTimer()">CLOSE</button>
     </div>
   </div>
 </div>
@@ -2203,9 +2308,12 @@ function tick() {
 setInterval(tick, 1000);
 
 /* ══════════ FEUILLE TIMER ══════════ */
-const PRESETS = [
-  { label: "⏱ Stopwatch", mode: "up" },
-  { label: "✕ No timer", mode: "none" },
+const TIMER_MODES = [
+  { label: "Stopwatch", mode: "up" },
+  { label: "Countdown", mode: "down" },
+  { label: "No timer", mode: "none" }
+];
+const DURATIONS = [
   { label: "1 min", sec: 60 },
   { label: "5 min", sec: 300 },
   { label: "10 min", sec: 600 },
@@ -2213,7 +2321,9 @@ const PRESETS = [
   { label: "45 min", sec: 2700 },
   { label: "1 h", sec: 3600 }
 ];
+const RING_LEN = 2 * Math.PI * 70;
 let tmTaskId = null;
+let tmBuilt = false;
 
 function tmTask() { return (state[tab] || []).find(x => x.id === tmTaskId) || null; }
 
@@ -2239,8 +2349,11 @@ function openTimer(t) {
   if (!t || t.done || !timersShownOn()) return;
   tmTaskId = t.id;
   fillCustomInputs(t);
+  $("tmCustomBox").open = t.mode === "down" && !DURATIONS.some(d => d.sec * 1000 === t.dur);
   renderTimerSheet();
   $("timerModal").classList.remove("hidden");
+  const primary = $("tmToggle");
+  if (!primary.disabled) primary.focus({ preventScroll: true });
 }
 function closeTimer() {
   $("timerModal").classList.add("hidden");
@@ -2251,55 +2364,84 @@ function overlayClose(e, id) {
     if (id === "timerModal") closeTimer(); else closeSettings();
   }
 }
+function buildTimerSheet() {
+  $("tmModes").replaceChildren(...TIMER_MODES.map(m => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tm-mode"; b.dataset.mode = m.mode;
+    b.textContent = m.label;
+    b.onclick = () => {
+      if (m.mode === "up") setStopwatch();
+      else if (m.mode === "none") setNoTimer();
+      else setCountdownMs(readLastCustom() || 25 * 60000);
+    };
+    return b;
+  }));
+  $("tmPresets").replaceChildren(...DURATIONS.map(d => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tm-chip"; b.dataset.sec = d.sec;
+    b.textContent = d.label;
+    b.onclick = () => setCountdownMs(d.sec * 1000);
+    return b;
+  }));
+  tmBuilt = true;
+}
 function renderTimerSheet() {
   const t = tmTask();
   if (!t) return;
+  if (!tmBuilt) buildTimerSheet();
+
   const running = !!t.since;
   const noTimer = !hasTimer(t);
   const down = t.mode === "down";
-  const left = fmt(remain(t));
+  const over = down && isOver(t);
+  const left = remain(t);
+  const dial = $("tmDial");
+  const ring = $("tmRing");
+  const state = $("tmState");
 
   $("tmTitle").textContent = t.text;
-  if (noTimer) {
-    $("tmNow").textContent = "No timer · pick an option below";
-  } else if (down) {
-    $("tmNow").textContent = (isOver(t)
-      ? "Countdown finished · 00:00"
-      : "Countdown " + fmt(t.dur) + " · " + left + " left") +
-      (running ? " · running" : " · paused");
-  } else {
-    $("tmNow").textContent = "Stopwatch · " + left + (running ? " · running" : " · paused");
+  $("tmNow").textContent = fmt(left);
+
+  let mode = "none", stateTxt = "No timer", stateCls = "";
+  if (down) {
+    mode = over ? "over" : "down";
+    stateTxt = over ? "Finished" : (running ? "Countdown" : "Paused");
+    stateCls = over ? "done" : (running ? "run" : "paused");
+  } else if (!noTimer) {
+    mode = "up";
+    stateTxt = running ? "Stopwatch" : "Paused";
+    stateCls = running ? "run" : "paused";
   }
-  $("tmToggle").textContent = noTimer ? "NO TIMER" : (running ? "PAUSE" : "RESUME");
-  $("tmToggle").disabled = noTimer || isOver(t);
+  dial.dataset.mode = mode;
+  state.textContent = stateTxt;
+  state.className = "dial-state" + (stateCls ? " " + stateCls : "");
+
+  let frac = 0;
+  if (down && t.dur > 0) frac = Math.min(1, Math.max(0, left / t.dur));
+  else if (!noTimer) frac = 1 - (left % 60000) / 60000;
+  ring.style.strokeDashoffset = String(RING_LEN * (1 - frac));
+
+  $("tmToggle").textContent = noTimer ? "NO TIMER" : over ? "FINISHED" : running ? "PAUSE" : (down ? "RESUME" : "START");
+  $("tmToggle").disabled = noTimer || over;
   $("tmReset").disabled = noTimer;
 
-  const isCustom = down && !PRESETS.some(p => p.sec && p.sec * 1000 === t.dur);
-  if (isCustom) {
-    $("tmCustomHint").textContent = "Current countdown: " + fmt(t.dur);
-    $("tmCustomHint").className = "small";
-  } else {
-    $("tmCustomHint").textContent = "1 second to 24 hours.";
-    $("tmCustomHint").className = "small";
-  }
+  const isCustom = down && !DURATIONS.some(d => d.sec * 1000 === t.dur);
+  $("tmCustomHint").textContent = isCustom
+    ? "Current countdown: " + fmt(t.dur)
+    : "1 second to 24 hours.";
+  $("tmCustomHint").className = "small";
 
-  const box = $("tmPresets");
-  box.innerHTML = "";
-  PRESETS.forEach(p => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "pbtn";
-    const on = p.mode === "up" ? t.mode === "up"
-      : p.mode === "none" ? noTimer
-      : (down && t.dur === p.sec * 1000);
-    if (on) b.classList.add("on");
-    b.textContent = p.label;
-    b.onclick = () => {
-      if (p.mode === "up") setStopwatch();
-      else if (p.mode === "none") setNoTimer();
-      else setCountdownMs(p.sec * 1000);
-    };
-    box.appendChild(b);
+  $("tmModes").querySelectorAll(".tm-mode").forEach(b => {
+    const on = b.dataset.mode === "up" ? t.mode === "up"
+      : b.dataset.mode === "none" ? noTimer
+      : down;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  $("tmPresets").querySelectorAll(".tm-chip").forEach(b => {
+    const on = down && t.dur === Number(b.dataset.sec) * 1000;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
   });
 }
 function setCountdownMs(ms) {
