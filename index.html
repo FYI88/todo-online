@@ -61,7 +61,7 @@
   h1 { font-size:1.3rem; font-weight:800; letter-spacing:-.01em; line-height:1.25; }
   .sub { font-size:.88rem; color:var(--muted-fg); margin:4px 0 0 0; line-height:1.55; }
   .rule { border:none; border-top:2px solid var(--ink); margin:16px 0; }
-  .thin { border:none; border-top:2px dashed rgba(43,36,28,.35); margin:18px 0; }
+  .thin { border:none; border-top:1.5px solid rgba(43,36,28,.14); margin:16px 0; }
   .kicker { font-size:.72rem; text-transform:uppercase; letter-spacing:.14em; color:var(--muted-fg); font-weight:700; }
   .small { font-size:.8rem; color:var(--muted-fg); line-height:1.55; }
   .notice { font-size:.8rem; font-weight:700; color:var(--wrong-fg); margin-top:8px; }
@@ -108,6 +108,26 @@
   .chipdate input::-webkit-calendar-picker-indicator { opacity:.55; cursor:pointer; }
 
   /* ── écran de verrouillage ── */
+  .lock-head { display:flex; align-items:center; gap:13px; }
+  .lock-badge {
+    flex:none; width:46px; height:46px; border-radius:50%;
+    border:1.5px solid var(--ink); background:var(--paper);
+    display:grid; place-items:center; color:var(--teal);
+    box-shadow:var(--shadow-sm);
+  }
+  .lock-badge svg { width:21px; height:21px; }
+  .lock h1 {
+    font-family:'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+    font-size:1.9rem; font-weight:600; letter-spacing:-.02em; line-height:1.1;
+    margin-top:3px;
+  }
+  .lock .codefield { font-size:1.05rem; letter-spacing:.14em; padding:14px 15px; }
+  .lock .btn { width:100%; margin-top:12px; padding:13px; letter-spacing:.1em; box-shadow:var(--shadow-sm); }
+  .lock-note {
+    margin-top:16px; padding:10px 12px; border-left:3px solid var(--saffron);
+    background:rgba(249,236,196,.55); border-radius:0 8px 8px 0;
+    font-size:.76rem; line-height:1.5; color:#6b5a2c;
+  }
   .codefield {
     width:100%; border:2px solid var(--ink); border-radius:10px;
     background:var(--card); color:var(--ink); font-family:inherit;
@@ -634,6 +654,9 @@
     .time { min-width:50px; font-size:.64rem; }
     .btn.add { padding:0 16px; }
     #title { font-size:1.72rem; }
+    .lock h1 { font-size:1.65rem; }
+    .lock-head { gap:11px; }
+    .lock-badge { width:42px; height:42px; }
     .dayarrow { width:34px; height:34px; font-size:1.25rem; }
     .hero { gap:7px; }
     .chip { padding:5px 9px; }
@@ -657,17 +680,29 @@
 <div class="col">
 
   <!-- ══════ VERROU ══════ -->
-  <div class="card" id="lock">
+  <div class="card lock" id="lock">
     <span class="stamp">Private · code only</span>
-    <div class="kicker">Billet de Tanger</div>
-    <h1>Enter your code</h1>
+    <div class="lock-head">
+      <span class="lock-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="10.5" width="16" height="10" rx="2.2"></rect>
+          <path d="M8 10.5V7.2a4 4 0 0 1 8 0v3.3"></path>
+          <circle cx="12" cy="15.5" r="1.5"></circle>
+        </svg>
+      </span>
+      <div>
+        <div class="kicker">Billet de Tanger</div>
+        <h1>Enter your code</h1>
+      </div>
+    </div>
     <p class="sub">Same code on both devices = same list.
       The server only stores encrypted bytes — without the code it's noise.</p>
     <hr class="rule">
     <form id="lockForm" autocomplete="off">
       <input class="codefield" id="codeInput" type="password" placeholder="your secret code"
              autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="64">
-      <button class="btn" type="submit" id="unlockBtn" style="width:100%;margin-top:12px">UNLOCK</button>
+      <button class="btn" type="submit" id="unlockBtn">UNLOCK</button>
     </form>
     <p class="small" id="lockMsg" style="margin-top:10px"></p>
     <hr class="thin">
@@ -678,7 +713,7 @@
       <button class="btn sm ghost" onclick="useNewCode()">USE THIS CODE</button>
     </div>
     <p class="small" id="newCodeMsg" style="margin-top:8px"></p>
-    <p class="small" style="margin-top:14px">
+    <p class="lock-note">
       Write the code down. It is never sent anywhere and cannot be recovered.
       Minimum 8 characters; a generated one is better.
     </p>
