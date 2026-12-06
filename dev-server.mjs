@@ -52,7 +52,7 @@ const app = http.createServer(async (req, res) => {
     const full = path.resolve(__dirname, rel);
     const inside = path.relative(__dirname, full);
     const publicAsset = ["index.html", "daily.js", "robots.txt"].includes(inside) ||
-      (inside.startsWith("PICS" + path.sep) && [".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico"].includes(path.extname(inside).toLowerCase()));
+      (inside.startsWith("PICS" + path.sep) && [".png", ".jpg", ".jpeg", ".svg", ".webp", ".ico", ".woff2"].includes(path.extname(inside).toLowerCase()));
     if (!publicAsset || inside.startsWith("..") || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       res.statusCode = 404;
       res.end("404");
@@ -64,6 +64,7 @@ const app = http.createServer(async (req, res) => {
       ext === ".json" ? "application/json; charset=utf-8" :
       ext === ".js" ? "text/javascript; charset=utf-8" :
       ext === ".png" ? "image/png" :
+      ext === ".woff2" ? "font/woff2" :
       "text/plain; charset=utf-8");
     fs.createReadStream(full).pipe(res);
   } catch (e) {
